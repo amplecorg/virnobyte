@@ -276,6 +276,8 @@ CREATE TABLE IF NOT EXISTS products (
   diagnostic_setup TEXT NOT NULL DEFAULT '',
   delivery_text TEXT NOT NULL DEFAULT '',
   delivery_sub TEXT NOT NULL DEFAULT '',
+  inspection_title TEXT NOT NULL DEFAULT '',
+  inspection_note TEXT NOT NULL DEFAULT '',
   in_stock INTEGER NOT NULL DEFAULT 1,
   published INTEGER NOT NULL DEFAULT 1,
   sort INTEGER NOT NULL DEFAULT 0
@@ -558,6 +560,8 @@ export function db(): any {
         ['diagnostic_setup', "TEXT NOT NULL DEFAULT ''"],
         ['delivery_text', "TEXT NOT NULL DEFAULT ''"],
         ['delivery_sub', "TEXT NOT NULL DEFAULT ''"],
+        ['inspection_title', "TEXT NOT NULL DEFAULT ''"],
+        ['inspection_note', "TEXT NOT NULL DEFAULT ''"],
         // GST invoicing: blank HSN / 0% means "use the company default from settings".
         ['hsn', "TEXT NOT NULL DEFAULT ''"],
         ['gst_rate', 'INTEGER NOT NULL DEFAULT 0'],

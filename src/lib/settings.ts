@@ -51,10 +51,12 @@ export const DEFAULT_SETTINGS = {
   coins: {
     name: 'Virno Coins',
     valueInr: 1,
-    maxRedeemPercent: 20,
+    maxRedeemPercent: 3,
     expiryMonths: 12,
     // Website checkout: let signed-in customers pay part of an order with coins.
     redeemAtCheckout: true,
+    // Products pages: show the Virno Coins member discount price on product cards & detail pages.
+    showOnProducts: true,
     minOrderForCoins: 0,
     maxCoinsPerOrder: 0,
     rules: [

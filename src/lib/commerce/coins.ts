@@ -1,4 +1,5 @@
 import { db, get } from '../db';
+import { currentMembership } from '../data';
 import { getSettings } from '../settings';
 
 /**
@@ -14,6 +15,7 @@ import { getSettings } from '../settings';
  */
 export interface CoinRules {
   enabled: boolean;
+  showOnProducts: boolean;
   name: string;
   valueInr: number;
   maxPercent: number;
@@ -25,6 +27,7 @@ export function coinRules(): CoinRules {
   const c = (getSettings().coins || {}) as Record<string, any>;
   return {
     enabled: c.redeemAtCheckout !== false,
+    showOnProducts: c.showOnProducts !== false,
     name: String(c.name || 'Virno Coins'),
     valueInr: Math.max(1, Math.trunc(Number(c.valueInr) || 1)),
     maxPercent: Math.min(100, Math.max(0, Math.trunc(Number(c.maxRedeemPercent) || 0))),
@@ -45,14 +48,50 @@ export interface CoinQuote {
   discount: number;
   /** Why coins cannot be used, shown under the option. Empty when they can. */
   note: string;
+  /** Whether the user holds an active membership card. */
+  hasActiveMembership: boolean;
+  planName: string;
+  cardNumber: string;
   rules: CoinRules;
+}
+
+/** Preview of the 3% Virno Coins membership discount for a single product price. */
+export function memberCoinPreview(price: number | null | undefined): {
+  coins: number;
+  discount: number;
+  memberPrice: number;
+  pct: number;
+} | null {
+  if (!price || price <= 1) return null;
+  const rules = coinRules();
+  if (!rules.enabled || !rules.showOnProducts) return null;
+  const pct = rules.maxPercent > 0 ? rules.maxPercent : 3;
+  let maxRupees = Math.min(price - 1, Math.floor((price * pct) / 100));
+  if (rules.maxPerOrder > 0) maxRupees = Math.min(maxRupees, rules.maxPerOrder * rules.valueInr);
+  const coins = Math.max(0, Math.floor(maxRupees / rules.valueInr));
+  if (!coins) return null;
+  const discount = coins * rules.valueInr;
+  return { coins, discount, memberPrice: price - discount, pct };
 }
 
 /** How many coins this customer can put towards items worth `itemsTotal` rupees. */
 export function coinQuote(userId: number | null | undefined, itemsTotal: number): CoinQuote {
   const rules = coinRules();
   const balance = userId ? Math.max(0, coinBalanceOf(userId)) : 0;
-  const none = (note: string): CoinQuote => ({ balance, coins: 0, discount: 0, note, rules });
+  const membership = userId ? currentMembership(userId) : undefined;
+  const hasActiveMembership = membership?.status === 'active';
+  const planName = membership?.plan?.name || '';
+  const cardNumber = membership?.card_number || '';
+  const none = (note: string): CoinQuote => ({
+    balance,
+    coins: 0,
+    discount: 0,
+    note,
+    hasActiveMembership,
+    planName,
+    cardNumber,
+    rules,
+  });
   if (!rules.enabled) return none('');
   if (!balance) return none('');
   if (itemsTotal < rules.minOrder) return none(`Coins can be used on orders of ₹${rules.minOrder} or more.`);
@@ -62,7 +101,16 @@ export function coinQuote(userId: number | null | undefined, itemsTotal: number)
   if (rules.maxPerOrder > 0) maxRupees = Math.min(maxRupees, rules.maxPerOrder * rules.valueInr);
   const coins = Math.max(0, Math.min(balance, Math.floor(maxRupees / rules.valueInr)));
   if (!coins) return none('This order is too small to use coins.');
-  return { balance, coins, discount: coins * rules.valueInr, note: '', rules };
+  return {
+    balance,
+    coins,
+    discount: coins * rules.valueInr,
+    note: '',
+    hasActiveMembership,
+    planName,
+    cardNumber,
+    rules,
+  };
 }
 
 /** Takes coins for a new order. Call inside the order transaction; throws if the balance changed meanwhile. */

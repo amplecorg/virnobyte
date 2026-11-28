@@ -215,6 +215,8 @@ export interface Product {
   diagnostic_setup: string;
   delivery_text: string;
   delivery_sub: string;
+  inspection_title: string;
+  inspection_note: string;
   in_stock: number;
   published: number;
   sort: number;
@@ -240,6 +242,8 @@ export const hydrateProduct = (r: any): Product => {
     diagnostic_setup: r.diagnostic_setup ?? '',
     delivery_text: r.delivery_text ?? '',
     delivery_sub: r.delivery_sub ?? '',
+    inspection_title: r.inspection_title ?? '',
+    inspection_note: r.inspection_note ?? '',
   };
 };
 

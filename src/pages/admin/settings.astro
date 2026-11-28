@@ -70,13 +70,14 @@ const SECTIONS: Section[] = [
   },
   {
     key: 'coins',
-    title: 'Coin program',
-    intro: 'Rules for the coins shown on every membership card. Welcome coins per plan are set on each plan.',
+    title: 'Virno Coins & Membership Discount',
+    intro: 'Control Virno Coins value, the membership discount percentage shown on Products & Checkout (e.g. 3%), and redemption limits. Welcome coins per plan are set on each plan.',
     fields: [
       { name: 'name', label: 'Coin name', type: 'text', required: true, half: true },
       { name: 'valueInr', label: 'Value of 1 coin (₹)', type: 'number', half: true },
-      { name: 'redeemAtCheckout', label: 'Let customers use coins at website checkout', type: 'bool', half: true, help: 'Shows “Use your coins” on the checkout page, like Flipkart SuperCoins.' },
-      { name: 'maxRedeemPercent', label: 'Max % of a bill payable with coins', type: 'number', half: true, help: 'e.g. 20 = coins can pay up to 20% of the items’ price. 0 = no % limit.' },
+      { name: 'redeemAtCheckout', label: 'Enable Virno Coins at website checkout', type: 'bool', half: true, help: 'Shows “Use Virno Coins” and applies the membership discount on the checkout page.' },
+      { name: 'showOnProducts', label: 'Show Virno Coins discount in Products section', type: 'bool', half: true, help: 'Displays the discounted Member Price with Virno Coins on product cards and product pages.' },
+      { name: 'maxRedeemPercent', label: 'Virno Coins discount % on Products & Checkout', type: 'number', half: true, help: 'e.g. 3 = 3% Virno Coins discount on product prices & checkout orders. 0 = no % limit.' },
       { name: 'maxCoinsPerOrder', label: 'Max coins per order', type: 'number', half: true, help: '0 = no cap.' },
       { name: 'minOrderForCoins', label: 'Minimum order to use coins (₹)', type: 'number', half: true, help: '0 = any order.' },
       { name: 'expiryMonths', label: 'Coins expire after (months)', type: 'number', half: true, help: '0 = no expiry shown.' },

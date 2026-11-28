@@ -4,13 +4,19 @@ import Base from '@/layouts/Base.astro';
 import Breadcrumbs from '@/components/Breadcrumbs.astro';
 import Icon from '@/components/Icon.astro';
 import CtaBand from '@/components/CtaBand.astro';
-import { products, type Product } from '@/lib/data';
+import { products, currentMembership, type Product } from '@/lib/data';
 import { contactInfo } from '@/lib/settings';
 import { breadcrumbs, itemList } from '@/lib/schema';
 import { resolveImage, PHOTOS } from '@/lib/images';
 import { userFromCookies } from '@/lib/auth';
+import { coinBalanceOf, coinRules, memberCoinPreview } from '@/lib/commerce/coins';
 
 const user = Astro.locals.user || userFromCookies(Astro.cookies);
+const coinRule = coinRules();
+const coinPct = coinRule.maxPercent > 0 ? coinRule.maxPercent : 3;
+const userCoins = user ? coinBalanceOf(user.id) : 0;
+const membership = user ? currentMembership(user.id) : undefined;
+const isMember = membership?.status === 'active';
 const c = contactInfo();
 const items = products() as Product[];
 const crumbs = [
@@ -65,6 +71,7 @@ const cards = await Promise.all(
       ratingCount: ratingCountOf(p),
       bullets: bulletsOf(p),
       buyable: !!(p.price && p.in_stock),
+      coin: memberCoinPreview(p.price),
     };
   }),
 );
@@ -190,6 +197,24 @@ const PRICE_BANDS = [
           <li><Icon name="wrench" size={18} /> <span><strong>PAN-India</strong> express delivery</span></li>
           <li><Icon name="receipt" size={18} /> <span><strong>Secure checkout</strong> &amp; GST bill</span></li>
         </ul>
+
+        {
+          coinRule.enabled && (
+            <div class="st-member-bar">
+              {user && (isMember || userCoins > 0) ? (
+                <span>
+                  🪙 <strong>{membership?.plan?.name ? `${membership.plan.name} Membership Card` : 'Virno Coins Active'}</strong>
+                  {membership?.card_number ? ` (${membership.card_number})` : ''} · You have <strong>{userCoins.toLocaleString('en-IN')} Virno Coins</strong> — enjoy <strong>{coinPct}% extra discount</strong> on products at checkout!
+                </span>
+              ) : (
+                <span>
+                  🪙 <strong>Membership Card Benefit:</strong> Get an extra <strong>{coinPct}% off</strong> using <strong>Virno Coins</strong> on every product.{' '}
+                  <a href="/membership">View Membership Plans →</a>
+                </span>
+              )}
+            </div>
+          )
+        }
       </div>
     </section>
 
@@ -393,6 +418,17 @@ const PRICE_BANDS = [
                       <strong class="st-ask">Price on request</strong>
                     )}
                   </div>
+                  {x.coin && (
+                    <p class:list={['st-coins-line', { 'is-active': user && userCoins > 0 }]}>
+                      {user && userCoins >= x.coin.coins ? (
+                        <>🪙 <strong>{inr(x.coin.memberPrice)}</strong> with {x.coin.coins} Virno Coins ({x.coin.pct}% off)</>
+                      ) : user && userCoins > 0 ? (
+                        <>🪙 Save <strong>{inr(Math.min(userCoins * coinRule.valueInr, x.coin.discount))}</strong> with your Virno Coins ({x.coin.pct}% off)</>
+                      ) : (
+                        <>🪙 <strong>{inr(x.coin.memberPrice)}</strong> with <a href="/membership">Membership Card</a> ({x.coin.pct}% Virno Coins)</>
+                      )}
+                    </p>
+                  )}
                   <p class:list={['st-stock', { out: !x.p.in_stock }]}>
                     <span class="st-dot" />
                     {x.p.in_stock ? x.p.delivery_text || 'In stock' : 'Out of stock'}
@@ -1863,5 +1899,44 @@ const PRICE_BANDS = [
     .st-builder-band {
       padding: 20px;
     }
+  }
+
+  .st-member-bar {
+    margin-top: 14px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(2, 132, 199, 0.08));
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    font-size: 0.88rem;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .st-member-bar a {
+    color: #0284c7;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+  .st-coins-line {
+    margin: 4px 0 6px;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: #92400e;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    padding: 4px 8px;
+  }
+  .st-coins-line.is-active {
+    color: #065f46;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .st-coins-line a {
+    color: #b45309;
+    font-weight: 600;
+    text-decoration: underline;
   }
 </style>

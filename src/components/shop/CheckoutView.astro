@@ -240,25 +240,36 @@ const showCoins = !!coins && coins.rules.enabled && coins.balance > 0;
                 </div>
 
                 <div class="fk-step-body">
-                  {showCoins && coins && (
+                  {showCoins && coins ? (
                     <label class:list={['fk-coins', { off: !coins.coins }]}>
                       <input type="checkbox" name="useCoins" id="fk-use-coins" checked={coins.coins > 0} disabled={!coins.coins} data-discount={coins.discount} />
                       <span class="fk-coins-icon" aria-hidden="true">🪙</span>
                       <span class="fk-coins-text">
                         {coins.coins > 0 ? (
                           <>
-                            <strong>Use {num(coins.coins)} {coins.rules.name}</strong> and save {inr(coins.discount)}
+                            <strong>Use {num(coins.coins)} {coins.rules.name}</strong> and save {inr(coins.discount)}{coins.rules.maxPercent > 0 ? ` (${coins.rules.maxPercent}% Membership Discount)` : ''}
                           </>
                         ) : (
                           <strong>{coins.rules.name}</strong>
                         )}
                         <small>
+                          {coins.hasActiveMembership ? `${coins.planName} Card (${coins.cardNumber}) · ` : ''}
                           Balance: {num(coins.balance)} coins{coins.rules.valueInr === 1 ? ' (1 coin = ₹1)' : ` (1 coin = ₹${coins.rules.valueInr})`}
-                          {coins.note ? ` · ${coins.note}` : coins.rules.maxPercent > 0 ? ` · up to ${coins.rules.maxPercent}% of the item price` : ''}
+                          {coins.note ? ` · ${coins.note}` : coins.rules.maxPercent > 0 ? ` · up to ${coins.rules.maxPercent}% off with Membership Card` : ''}
                         </small>
                       </span>
                     </label>
-                  )}
+                  ) : coins?.rules.enabled ? (
+                    <div class="fk-coins off" style="margin-bottom: 14px;">
+                      <span class="fk-coins-icon" aria-hidden="true">🪙</span>
+                      <span class="fk-coins-text">
+                        <strong>Save {coins.rules.maxPercent || 3}% with Virno Coins</strong>
+                        <small>
+                          Activate a <a href="/membership" style="color: #0284c7; font-weight: 600; text-decoration: underline;">Virnobyte Membership Card</a> to earn Virno Coins and unlock {coins.rules.maxPercent || 3}% extra discount on every order.
+                        </small>
+                      </span>
+                    </div>
+                  ) : null}
                   <div class="fk-payment-options">
                     {cfg.onlineAvailable && (
                       <label class="fk-pay-option active">
@@ -354,7 +365,7 @@ const showCoins = !!coins && coins.rules.enabled && coins.balance > 0;
 
             {showCoins && coins && coins.coins > 0 && (
               <div class="fk-prow" id="fk-coins-row">
-                <span>{coins.rules.name} ({num(coins.coins)})</span>
+                <span>{coins.rules.name} ({num(coins.coins)} · {coins.rules.maxPercent || 3}%)</span>
                 <span class="fk-green-text">− {inr(coins.discount)}</span>
               </div>
             )}
@@ -365,9 +376,9 @@ const showCoins = !!coins && coins.rules.enabled && coins.balance > 0;
             </div>
           </div>
 
-          {totals.discount > 0 && (
-            <div class="fk-saving-box">
-              <span>🎉 You will save <strong>{inr(totals.discount)}</strong> on this order!</span>
+          {(totals.discount > 0 || (coins?.coins && coins.discount > 0)) && (
+            <div class="fk-saving-box" id="fk-saving-box" data-base-discount={totals.discount}>
+              <span>🎉 You will save <strong id="fk-saving-amount">{inr(totals.discount + (coins?.coins ? coins.discount : 0))}</strong> on this order!</span>
             </div>
           )}
 
@@ -410,6 +421,8 @@ const showCoins = !!coins && coins.rules.enabled && coins.balance > 0;
   const coinBox = document.getElementById('fk-use-coins') as HTMLInputElement | null;
   const coinRow = document.getElementById('fk-coins-row');
   const finalTotal = document.getElementById('fk-final-total');
+  const savingBox = document.getElementById('fk-saving-box');
+  const savingAmount = document.getElementById('fk-saving-amount');
   const labelEl = submitBtn?.querySelector<HTMLElement>('[data-label]');
   const fmt = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(n);
   const payable = () => {
@@ -417,9 +430,15 @@ const showCoins = !!coins && coins.rules.enabled && coins.balance > 0;
     return coinBox?.checked ? Math.max(1, base - (Number(coinBox.dataset.discount) || 0)) : base;
   };
   const refreshCoins = () => {
+    const coinDisc = coinBox?.checked ? (Number(coinBox.dataset.discount) || 0) : 0;
     if (coinRow) coinRow.style.display = coinBox?.checked ? '' : 'none';
     if (finalTotal) finalTotal.textContent = fmt(payable());
     if (labelEl && !submitBtn?.disabled) labelEl.textContent = `PLACE ORDER • ${fmt(payable())}`;
+    if (savingBox && savingAmount) {
+      const totalSaved = (Number(savingBox.dataset.baseDiscount) || 0) + coinDisc;
+      savingAmount.textContent = fmt(totalSaved);
+      savingBox.style.display = totalSaved > 0 ? '' : 'none';
+    }
   };
   coinBox?.addEventListener('change', refreshCoins);
 

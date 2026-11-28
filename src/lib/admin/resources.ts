@@ -289,7 +289,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'warranty', label: 'Warranty policy', type: 'text', half: true, section: 'Warranty, Guarantees & Delivery', help: 'Shows in services strip with shield icon, e.g. 1 Year Virnobyte Warranty. Leave blank to hide.' },
       { name: 'replacement_policy', label: 'Replacement guarantee', type: 'text', half: true, help: 'Shows with clock icon, e.g. 7-Day Replacement Guarantee. Leave blank to hide.' },
       { name: 'delivery_text', label: 'Delivery headline', type: 'text', half: true, help: 'e.g. Free Delivery by Tomorrow. Leave blank to hide.' },
-      { name: 'delivery_sub', label: 'Delivery subtitle / area', type: 'text', half: true, help: 'e.g. Doorstep setup & testing in PCMC & Pune. Leave blank to hide.' },
+      { name: 'delivery_sub', label: 'Delivery subtitle / area', type: 'text', half: true, help: 'e.g. PAN-India express shipping & setup. Leave blank to hide.' },
+      { name: 'inspection_title', label: 'Certification & Inspection heading', type: 'text', section: 'Certification & Inspection Note', help: 'e.g. Virnobyte Certification & Inspection. Leave both heading and note blank to hide on this product.' },
+      { name: 'inspection_note', label: 'Certification & Inspection details', type: 'textarea', rows: 3, help: 'e.g. Every unit goes through a thorough 35-point hardware check... Leave blank to hide if not applicable to this product.' },
 
       { name: 'rating', label: 'Rating (e.g. 4.5)', type: 'text', half: true, section: 'Ratings, Badges & Reviews', help: 'Star rating number shown on cards and detail page (e.g. 4.5). Leave blank to hide.' },
       { name: 'rating_count', label: 'Ratings & Reviews text', type: 'text', half: true, help: 'e.g. 128 Ratings & 42 Reviews. Leave blank to hide.' },
