@@ -30,7 +30,7 @@ const style = position ? `object-position:${position}` : undefined;
     <Picture
       src={img.meta}
       alt={alt}
-      formats={['avif', 'webp']}
+      formats={['webp']}
       widths={widths.filter((w) => w <= img.meta.width)}
       sizes={sizes}
       loading={eager ? 'eager' : 'lazy'}

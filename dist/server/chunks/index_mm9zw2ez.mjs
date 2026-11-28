@@ -4,9 +4,9 @@ import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { t as PORTFOLIO_CATEGORIES, x as projects } from "./data_rJFB0L58.mjs";
 import { r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
-import { t as $$ProjectList } from "./ProjectList_DigHn3s_.mjs";
+import { t as $$ProjectList } from "./ProjectList_CEKkfOdX.mjs";
 //#region src/pages/portfolio/index.astro
 var portfolio_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

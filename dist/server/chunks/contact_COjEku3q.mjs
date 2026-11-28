@@ -56,7 +56,7 @@ Visit our workshop in ${c.locality}, call or WhatsApp us, or book a service onli
 		"preset": preset,
 		"source": "/contact",
 		"data-astro-cid-6bfsojfh": true
-	})} </div> </div> </section> <section class="map-wrap" aria-label="Map" data-astro-cid-6bfsojfh> <iframe${addAttribute(`Map showing ${c.name}, ${c.locality}, ${c.city}`, "title")}${addAttribute(c.mapEmbed, "src")} loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen data-astro-cid-6bfsojfh></iframe> </section> ` })}`;
+	})} </div> </div> </section> <section class="map-wrap" aria-label="Map" data-astro-cid-6bfsojfh> <iframe${addAttribute(`Map showing ${c.name}, ${c.locality}, ${c.city}`, "title")}${addAttribute(c.mapEmbed, "data-src")} loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen data-astro-cid-6bfsojfh></iframe> </section> ` })}`;
 }, "C:/Programming section/virnobyte/src/pages/contact.astro", void 0);
 var $$file = "C:/Programming section/virnobyte/src/pages/contact.astro";
 var $$url = "/contact.html";

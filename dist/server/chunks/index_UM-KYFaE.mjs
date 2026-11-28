@@ -7,7 +7,7 @@ import { a as inr } from "./format_6aaLy6w7.mjs";
 import { r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
 import { t as $$Breadcrumbs } from "./Breadcrumbs_dgueMOWz.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 //#region src/pages/careers/index.astro
 var careers_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

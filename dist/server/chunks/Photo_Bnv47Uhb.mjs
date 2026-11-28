@@ -19,7 +19,7 @@ var $$Photo = createComponent(($$result, $$props, $$slots) => {
 	return renderTemplate`${img.kind === "asset" ? renderTemplate`${renderComponent($$result, "Picture", $$Picture, {
 		"src": img.meta,
 		"alt": alt,
-		"formats": ["avif", "webp"],
+		"formats": ["webp"],
 		"widths": widths.filter((w) => w <= img.meta.width),
 		"sizes": sizes,
 		"loading": eager ? "eager" : "lazy",

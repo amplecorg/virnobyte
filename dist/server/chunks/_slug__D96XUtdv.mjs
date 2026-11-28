@@ -7,7 +7,7 @@ import { l as readingMinutes, o as markdown, r as formatDate } from "./format_6a
 import { n as article, r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
 import { t as $$Breadcrumbs } from "./Breadcrumbs_dgueMOWz.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 //#region src/pages/blog/[slug].astro
 var _slug__exports = /* @__PURE__ */ __exportAll({

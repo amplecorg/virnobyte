@@ -85,7 +85,7 @@ const preset = Astro.url.searchParams.get('service') ?? undefined;
   <section class="map-wrap" aria-label="Map">
     <iframe
       title={`Map showing ${c.name}, ${c.locality}, ${c.city}`}
-      src={c.mapEmbed}
+      data-src={c.mapEmbed}
       loading="lazy"
       referrerpolicy="no-referrer-when-downgrade"
       allowfullscreen></iframe>

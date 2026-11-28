@@ -5,8 +5,8 @@ import { n as getSettings, t as contactInfo } from "./settings_C74a6Mrw.mjs";
 import { T as services } from "./data_rJFB0L58.mjs";
 import { a as $$Picture } from "./_astro_assets_DgDUkxWr.mjs";
 import { r as breadcrumbs, s as localBusiness, t as $$Base } from "./Base_ac1XVCJk.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 //#region src/assets/team/saurabh-virnodkar.jpg
 var saurabh_virnodkar_default = new Proxy({

@@ -7,11 +7,11 @@ import { T as services, v as posts, w as service } from "./data_rJFB0L58.mjs";
 import { o as markdown } from "./format_6aaLy6w7.mjs";
 import { i as faqPage, l as serviceNode, r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 import { t as $$BookingForm } from "./BookingForm_D9ZAY7oA.mjs";
 import { t as $$FaqList } from "./FaqList_DYYYvqt2.mjs";
-import { t as $$ServiceGrid } from "./ServiceGrid_BK742c2q.mjs";
+import { t as $$ServiceGrid } from "./ServiceGrid_HrkDcWJH.mjs";
 //#region src/components/ThreeShowcase.astro
 var $$ThreeShowcase = createComponent(($$result, $$props, $$slots) => {
 	return renderTemplate`${maybeRenderHead($$result)}<div class="three-showcase card" data-reveal data-astro-cid-ugl2etp7> <div class="showcase-header" data-astro-cid-ugl2etp7> <div class="badge-live" data-astro-cid-ugl2etp7> <span class="dot" data-astro-cid-ugl2etp7></span> <strong data-astro-cid-ugl2etp7>Interactive Three.js WebGL Engine</strong> </div> <span class="hint-text" data-astro-cid-ugl2etp7>Click & drag to rotate 3D model</span> </div> <div class="canvas-container" id="webgl-canvas-box" data-astro-cid-ugl2etp7> <canvas id="futuristic-webgl-canvas" data-astro-cid-ugl2etp7></canvas> <div class="stats-ribbon" data-astro-cid-ugl2etp7> <div class="stat-item" data-astro-cid-ugl2etp7> <span class="stat-num" data-astro-cid-ugl2etp7>4K UHD</span> <span class="stat-label" data-astro-cid-ugl2etp7>Texture Mapping</span> </div> <div class="stat-item" data-astro-cid-ugl2etp7> <span class="stat-num" data-astro-cid-ugl2etp7>60+ FPS</span> <span class="stat-label" data-astro-cid-ugl2etp7>GPU Accelerated</span> </div> <div class="stat-item" data-astro-cid-ugl2etp7> <span class="stat-num" data-astro-cid-ugl2etp7>Three.js</span> <span class="stat-label" data-astro-cid-ugl2etp7>PBR Shaders</span> </div> <div class="stat-item" data-astro-cid-ugl2etp7> <span class="stat-num" data-astro-cid-ugl2etp7>100%</span> <span class="stat-label" data-astro-cid-ugl2etp7>Mobile Responsive</span> </div> </div> </div> </div>${renderScript($$result, "C:/Programming section/virnobyte/src/components/ThreeShowcase.astro?astro&type=script&index=0&lang.ts")}`;

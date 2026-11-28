@@ -1,7 +1,7 @@
 import { A as renderTemplate, N as addAttribute, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 //#region src/components/ServiceGrid.astro
 createAstro("https://virnobyte.com");
 var $$ServiceGrid = createComponent(($$result, $$props, $$slots) => {

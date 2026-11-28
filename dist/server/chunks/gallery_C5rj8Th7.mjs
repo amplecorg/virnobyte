@@ -3,8 +3,8 @@ import { A as renderTemplate, V as createAstro, j as maybeRenderHead, w as rende
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { c as gallery } from "./data_rJFB0L58.mjs";
 import { r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 //#region src/pages/gallery.astro
 var gallery_exports = /* @__PURE__ */ __exportAll({

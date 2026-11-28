@@ -5,8 +5,8 @@ import { n as getSettings } from "./settings_C74a6Mrw.mjs";
 import { v as posts } from "./data_rJFB0L58.mjs";
 import { l as readingMinutes, r as formatDate } from "./format_6aaLy6w7.mjs";
 import { a as itemList, r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 //#region src/pages/blog/index.astro
 var blog_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

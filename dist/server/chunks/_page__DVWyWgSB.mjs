@@ -5,7 +5,7 @@ import { n as getSettings, t as contactInfo } from "./settings_C74a6Mrw.mjs";
 import { m as page$1 } from "./data_rJFB0L58.mjs";
 import { o as markdown, r as formatDate } from "./format_6aaLy6w7.mjs";
 import { r as breadcrumbs, s as localBusiness, t as $$Base } from "./Base_ac1XVCJk.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 //#region src/pages/[page].astro
 var _page__exports = /* @__PURE__ */ __exportAll({

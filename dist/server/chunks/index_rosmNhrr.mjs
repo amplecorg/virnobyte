@@ -9,11 +9,11 @@ import { i as resolveImage, t as PHOTOS } from "./images_zUoD11cq.mjs";
 import { a as $$Picture, t as getImage } from "./_astro_assets_DgDUkxWr.mjs";
 import { a as itemList, i as faqPage, s as localBusiness, t as $$Base, u as website } from "./Base_ac1XVCJk.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 import { t as $$MembershipCard } from "./MembershipCard_D9OWERb3.mjs";
 import { t as $$FaqList } from "./FaqList_DYYYvqt2.mjs";
-import { t as $$ServiceGrid } from "./ServiceGrid_BK742c2q.mjs";
+import { t as $$ServiceGrid } from "./ServiceGrid_HrkDcWJH.mjs";
 //#region src/components/HeroBuild.astro
 var $$HeroBuild = createComponent(($$result, $$props, $$slots) => {
 	const BUILD_FRAMES = [
@@ -61,16 +61,13 @@ var $$HeroBuild = createComponent(($$result, $$props, $$slots) => {
 	const N = BUILD_FRAMES.length;
 	const widths = [
 		768,
-		1080,
-		1440,
-		1920,
-		2560,
-		3840
+		1280,
+		1920
 	];
 	return renderTemplate`${maybeRenderHead($$result)}<div class="hb" data-hb aria-hidden="true" data-astro-cid-mij6gbd6> <div class="hb-stage" data-astro-cid-mij6gbd6> ${BUILD_FRAMES.map((f, i) => renderTemplate`<div${addAttribute(["hb-layer", { on: i === 0 }], "class:list")} data-hb-layer${addAttribute(i % 2 ? "left" : "up", "data-dir")}${addAttribute(f.label, "data-label")}${addAttribute(`--o:${f.origin}`, "style")} data-astro-cid-mij6gbd6> ${renderComponent($$result, "Picture", $$Picture, {
 		"src": PHOTOS[f.key],
 		"alt": "",
-		"formats": ["avif", "webp"],
+		"formats": ["webp"],
 		"widths": widths.filter((w) => w <= PHOTOS[f.key].width),
 		"sizes": "100vw",
 		"loading": i === 0 ? "eager" : "lazy",
@@ -212,7 +209,7 @@ Our office is on Mahadev Temple Road in Jadhav Wadi, Chikhali — easy to reach 
 	})} Get Directions</a> <a class="btn btn--ghost"${addAttribute(c.tel, "href")} data-astro-cid-lcdefpme>${renderComponent($$result, "Icon", $$Icon, {
 		"name": "phone",
 		"data-astro-cid-lcdefpme": true
-	})} ${c.phone}</a> </div> </div> <div class="map" data-reveal data-astro-cid-lcdefpme> <iframe${addAttribute(`Map showing ${c.name} in ${c.locality}, ${c.city}`, "title")}${addAttribute(c.mapEmbed, "src")} loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen data-astro-cid-lcdefpme></iframe> </div> </div> </section> ${reviews.length > 0 && renderTemplate`<section class="section section--white" aria-labelledby="reviews-h" data-astro-cid-lcdefpme> <div class="wrap" data-astro-cid-lcdefpme> <div class="section-head" data-reveal data-astro-cid-lcdefpme> <span class="eyebrow" data-astro-cid-lcdefpme>Customers</span> <h2 id="reviews-h" data-astro-cid-lcdefpme>What customers say after the job</h2> </div> <ul class="quotes" data-astro-cid-lcdefpme> ${reviews.map((r) => renderTemplate`<li data-reveal data-astro-cid-lcdefpme> <blockquote data-astro-cid-lcdefpme> <p data-astro-cid-lcdefpme>“${r.quote}”</p> <footer data-astro-cid-lcdefpme> <strong data-astro-cid-lcdefpme>${r.name}</strong> ${r.role && renderTemplate`<span class="muted" data-astro-cid-lcdefpme>${r.role}</span>`} </footer> </blockquote> </li>`)} </ul> </div> </section>`}${faqs.length > 0 && renderTemplate`<section class="section" aria-labelledby="faq-h" data-astro-cid-lcdefpme> <div class="wrap two-col" data-astro-cid-lcdefpme> <div class="section-head" data-reveal data-astro-cid-lcdefpme> <span class="eyebrow" data-astro-cid-lcdefpme>Questions</span> <h2 id="faq-h" data-astro-cid-lcdefpme>Before you book</h2> <p class="lede" data-astro-cid-lcdefpme>
+	})} ${c.phone}</a> </div> </div> <div class="map" data-reveal data-astro-cid-lcdefpme> <iframe${addAttribute(`Map showing ${c.name} in ${c.locality}, ${c.city}`, "title")}${addAttribute(c.mapEmbed, "data-src")} loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen data-astro-cid-lcdefpme></iframe> </div> </div> </section> ${reviews.length > 0 && renderTemplate`<section class="section section--white" aria-labelledby="reviews-h" data-astro-cid-lcdefpme> <div class="wrap" data-astro-cid-lcdefpme> <div class="section-head" data-reveal data-astro-cid-lcdefpme> <span class="eyebrow" data-astro-cid-lcdefpme>Customers</span> <h2 id="reviews-h" data-astro-cid-lcdefpme>What customers say after the job</h2> </div> <ul class="quotes" data-astro-cid-lcdefpme> ${reviews.map((r) => renderTemplate`<li data-reveal data-astro-cid-lcdefpme> <blockquote data-astro-cid-lcdefpme> <p data-astro-cid-lcdefpme>“${r.quote}”</p> <footer data-astro-cid-lcdefpme> <strong data-astro-cid-lcdefpme>${r.name}</strong> ${r.role && renderTemplate`<span class="muted" data-astro-cid-lcdefpme>${r.role}</span>`} </footer> </blockquote> </li>`)} </ul> </div> </section>`}${faqs.length > 0 && renderTemplate`<section class="section" aria-labelledby="faq-h" data-astro-cid-lcdefpme> <div class="wrap two-col" data-astro-cid-lcdefpme> <div class="section-head" data-reveal data-astro-cid-lcdefpme> <span class="eyebrow" data-astro-cid-lcdefpme>Questions</span> <h2 id="faq-h" data-astro-cid-lcdefpme>Before you book</h2> <p class="lede" data-astro-cid-lcdefpme>
 Answers to what people ask us most. More on the <a href="/faq" data-astro-cid-lcdefpme>FAQ page</a>.
 </p> </div> <div data-reveal data-astro-cid-lcdefpme> ${renderComponent($$result, "FaqList", $$FaqList, {
 		"faqs": faqs,

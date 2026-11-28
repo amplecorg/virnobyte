@@ -1,7 +1,7 @@
 import { A as renderTemplate, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { r as formatDate } from "./format_6aaLy6w7.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 //#region src/components/ProjectList.astro
 createAstro("https://virnobyte.com");
 var $$ProjectList = createComponent(($$result, $$props, $$slots) => {

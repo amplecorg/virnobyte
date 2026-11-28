@@ -107,7 +107,9 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('X-Frame-Options', 'SAMEORIGIN');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  if (PRIVATE.test(pathname) || SHOPPER.test(pathname)) {
+  if (res.status === 200 && (pathname.startsWith('/fonts/') || pathname.startsWith('/_astro/'))) {
+    h.set('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (PRIVATE.test(pathname) || SHOPPER.test(pathname)) {
     h.set('Cache-Control', 'private, no-store');
     h.set('X-Robots-Tag', 'noindex, nofollow');
   } else if (!h.has('Cache-Control') && (h.get('content-type') ?? '').includes('text/html')) {

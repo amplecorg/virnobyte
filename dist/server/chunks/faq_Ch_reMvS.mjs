@@ -3,7 +3,7 @@ import { A as renderTemplate, N as addAttribute, V as createAstro, j as maybeRen
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { T as services, i as allFaqs } from "./data_rJFB0L58.mjs";
 import { i as faqPage, r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
-import { t as $$PageHero } from "./PageHero_DW8T4Exq.mjs";
+import { t as $$PageHero } from "./PageHero_cIlO3zIv.mjs";
 import { t as $$CtaBand } from "./CtaBand_BbYudQr6.mjs";
 import { t as $$FaqList } from "./FaqList_DYYYvqt2.mjs";
 //#region src/pages/faq.astro

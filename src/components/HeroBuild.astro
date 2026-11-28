@@ -18,7 +18,7 @@ const BUILD_FRAMES = [
 ] as const;
 
 const N = BUILD_FRAMES.length;
-const widths = [768, 1080, 1440, 1920, 2560, 3840];
+const widths = [768, 1280, 1920];
 ---
 
 <div class="hb" data-hb aria-hidden="true">
@@ -29,7 +29,7 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
         <Picture
           src={PHOTOS[f.key]}
           alt=""
-          formats={['avif', 'webp']}
+          formats={['webp']}
           widths={widths.filter((w) => w <= PHOTOS[f.key].width)}
           sizes="100vw"
           loading={i === 0 ? 'eager' : 'lazy'}
@@ -88,14 +88,20 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
       let timer: number | undefined;
       let running = false;
 
+      const preloadNext = (idx: number) => {
+        const nextEl = layers[(idx + 1) % N];
+        if (nextEl) nextEl.classList.add('preload');
+      };
+
       const step = () => {
         const next = (cur + 1) % N;
         const el = layers[next];
         el.style.zIndex = String(++z);
-        el.classList.remove('on', 'wipe');
+        el.classList.remove('on', 'wipe', 'preload');
         void el.offsetWidth; // restart the transition
         el.classList.add('wipe');
         show(next);
+        preloadNext(next);
         const prev = layers[cur];
         cur = next;
         timer = window.setTimeout(() => {
@@ -110,6 +116,7 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
         if (running) return;
         running = true;
         root.classList.add('playing');
+        preloadNext(cur);
         timer = window.setTimeout(step, HOLD);
       };
       const pause = () => {
@@ -152,10 +159,17 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
   .hb-layer {
     position: absolute;
     inset: 0;
+    display: none;
     visibility: hidden;
+  }
+  .hb-layer.preload {
+    display: block;
+    visibility: hidden;
+    z-index: 0;
   }
   .hb-layer.on,
   .hb-layer.wipe {
+    display: block;
     visibility: visible;
   }
   .hb-layer :global(picture),
@@ -196,24 +210,30 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
   }
   .hb-seam {
     position: absolute;
+    inset: 0;
     opacity: 0;
     pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .hb-seam::before {
+    content: '';
+    position: absolute;
     background: linear-gradient(90deg, transparent, var(--cyan) 15%, #fff 50%, var(--blue) 85%, transparent);
     box-shadow:
       0 0 18px 4px rgb(79 140 255 / 0.7),
       0 0 70px 14px rgb(34 211 238 / 0.3);
   }
-  .hb-layer[data-dir='up'] .hb-seam {
+  .hb-layer[data-dir='up'] .hb-seam::before {
     left: 0;
     right: 0;
     height: 2px;
-    top: 100%;
+    top: 0;
   }
-  .hb-layer[data-dir='left'] .hb-seam {
+  .hb-layer[data-dir='left'] .hb-seam::before {
     top: 0;
     bottom: 0;
     width: 2px;
-    left: 100%;
+    left: 0;
     background: linear-gradient(180deg, transparent, var(--cyan) 15%, #fff 50%, var(--blue) 85%, transparent);
   }
   .hb-layer[data-dir='up'].wipe .hb-seam {
@@ -224,27 +244,27 @@ const widths = [768, 1080, 1440, 1920, 2560, 3840];
   }
   @keyframes seam-up {
     0% {
-      top: 100%;
+      transform: translate3d(0, 100%, 0);
       opacity: 1;
     }
     90% {
       opacity: 1;
     }
     100% {
-      top: 0;
+      transform: translate3d(0, 0, 0);
       opacity: 0;
     }
   }
   @keyframes seam-left {
     0% {
-      left: 100%;
+      transform: translate3d(100%, 0, 0);
       opacity: 1;
     }
     90% {
       opacity: 1;
     }
     100% {
-      left: 0;
+      transform: translate3d(0, 0, 0);
       opacity: 0;
     }
   }

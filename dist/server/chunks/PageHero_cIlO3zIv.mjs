@@ -1,7 +1,7 @@
 import { A as renderTemplate, D as renderSlot, N as addAttribute, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { t as $$Breadcrumbs } from "./Breadcrumbs_dgueMOWz.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 //#region src/components/PageHero.astro
 createAstro("https://virnobyte.com");
 var $$PageHero = createComponent(($$result, $$props, $$slots) => {

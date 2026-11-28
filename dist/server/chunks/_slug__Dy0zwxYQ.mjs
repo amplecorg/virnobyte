@@ -6,7 +6,7 @@ import { d as job } from "./data_rJFB0L58.mjs";
 import { a as inr } from "./format_6aaLy6w7.mjs";
 import { o as jobPostingNode, r as breadcrumbs, t as $$Base } from "./Base_ac1XVCJk.mjs";
 import { t as $$Breadcrumbs } from "./Breadcrumbs_dgueMOWz.mjs";
-import { t as $$Photo } from "./Photo_BNi-rElU.mjs";
+import { t as $$Photo } from "./Photo_Bnv47Uhb.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
 import { t as $$StepForm } from "./StepForm_CDhFG1hW.mjs";
 //#region src/pages/careers/[slug].astro
