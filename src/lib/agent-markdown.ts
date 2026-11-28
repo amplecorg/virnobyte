@@ -64,9 +64,9 @@ Website: ${origin} | Booking: ${origin}/contact#book | Products: ${origin}/produ
   // 2. Services Index
   if (cleanPath === '/services') {
     const allServices = services();
-    return `${header}# IT Services & Solutions in Pune & PCMC
+    return `${header}# PAN-India Enterprise IT AMC, Infrastructure & Local Repair Services
 
-Virnobyte provides professional hardware repair, network setup, CCTV, and corporate IT AMC from our Chikhali workshop and on-site at your doorstep.
+Virnobyte provides PAN-India B2B Enterprise IT AMC, bulk hardware supply, structured networking, and commercial CCTV across India, plus local computer and laptop repair from our Pune workshop.
 
 ${allServices
   .map(
@@ -109,9 +109,9 @@ Book Service: ${origin}/contact#book?service=${svc.slug} | Call Now: ${c.phone}
   // 4. Products Index
   if (cleanPath === '/products') {
     const prods = products();
-    return `${header}# IT Hardware & Certified Computer Store
+    return `${header}# Enterprise IT Hardware & Certified Computer Store (PAN-India Shipping)
 
-All hardware is certified, 35-point benchmarked, and backed by local Virnobyte warranty with doorstep delivery across Pune & PCMC.
+All hardware is certified, 35-point benchmarked, and shipped PAN-India with GST invoicing and enterprise warranty.
 
 ${prods
   .map(

@@ -128,8 +128,8 @@ const crumbs = [
 ---
 
 <Base
-  title={`${p.name} | Virnobyte Pune`}
-  description={`${p.name} - ${p.summary ? p.summary.slice(0, 150) : 'Supplied, tested, and backed by local warranty from Virnobyte in Chikhali, Pune.'}`}
+  title={`${p.name} | Virnobyte PAN-India Store`}
+  description={`${p.name} - ${p.summary ? p.summary.slice(0, 150) : 'Certified hardware supplied with PAN-India delivery, GST invoice & warranty by Virnobyte.'}`}
   canonical={`/products/${p.slug}`}
   image={photoUrls[0]}
   jsonLd={[productNode(Astro.site || Astro.url.origin, p), breadcrumbs(Astro.site || Astro.url.origin, crumbs)]}
@@ -330,7 +330,7 @@ const crumbs = [
             <div class="fk-delivery-box">
               <div class="fk-delivery-head">
                 <Icon name="pin" size={16} />
-                <span>Deliver to: <strong>Pune &amp; PCMC (411019, 411062, 411033...)</strong></span>
+                <span>Deliver to: <strong>All across India (PAN-India Express Shipping · GST Invoice)</strong></span>
               </div>
               <p class="fk-delivery-promise">
                 🚚 <strong>{p.delivery_text || 'Free Doorstep Delivery'}</strong>{p.delivery_sub ? ` — ${p.delivery_sub}` : ''}

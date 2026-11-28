@@ -12,12 +12,12 @@ import { escapeHtml } from '@/lib/format';
 const CACHE = join(UPLOAD_DIR, '..', 'og-cache');
 
 const PAGES: Record<string, { title: string; image: string }> = {
-  default: { title: 'IT Services, Computer Repair & IT Solutions in Pune', image: 'virnobyte-inverter-installation' },
-  home: { title: 'IT Services, Computer Repair & IT Solutions in Pune', image: 'virnobyte-inverter-installation' },
+  default: { title: 'PAN-India Enterprise IT AMC, B2B Hardware & IT Solutions', image: 'virnobyte-inverter-installation' },
+  home: { title: 'PAN-India Enterprise IT AMC, B2B Hardware & IT Solutions', image: 'virnobyte-inverter-installation' },
   membership: { title: 'Membership card with Virno Coins', image: 'virnobyte-circuit-board' },
-  about: { title: 'About Virnobyte', image: 'virnobyte-custom-it-solutions-server' },
-  contact: { title: 'Contact Virnobyte in Chikhali, Pimpri-Chinchwad', image: 'virnobyte-wifi-router-setup' },
-  products: { title: 'Laptops, CCTV, networking & IT hardware', image: 'virnobyte-gaming-pc-build' },
+  about: { title: 'About Virnobyte — Enterprise IT Partner', image: 'virnobyte-custom-it-solutions-server' },
+  contact: { title: 'Contact Virnobyte — PAN-India B2B & Local Support', image: 'virnobyte-wifi-router-setup' },
+  products: { title: 'Certified Laptops, Workstations & Hardware (PAN-India)', image: 'virnobyte-gaming-pc-build' },
   blog: { title: 'Practical IT guides from the workshop', image: 'virnobyte-laptop-workspace' },
   careers: { title: 'Careers at Virnobyte', image: 'virnobyte-hardware-solutions' },
   'pc-builder': { title: 'Build your custom PC in 3D', image: 'virnobyte-gaming-pc-build' },

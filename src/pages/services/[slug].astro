@@ -167,7 +167,14 @@ const PROCESS = [
     )
   }
 
-  <CtaBand heading={`Need ${svc.name.toLowerCase()} in ${c.locality}, ${c.city} or Pune?`} whatsappText={`Hi ${c.name}, I need help with ${svc.name.toLowerCase()}.`} />
+  <CtaBand
+    heading={
+      ['amc-services', 'hardware-solutions', 'networking', 'cctv-installation', 'software-solutions', 'it-consulting', 'custom-it-solutions', 'website-development'].includes(svc.slug)
+        ? `Need ${svc.name.toLowerCase()} for your enterprise anywhere in India?`
+        : `Need ${svc.name.toLowerCase()} in ${c.locality}, ${c.city} or Pune?`
+    }
+    whatsappText={`Hi ${c.name}, I need help with ${svc.name.toLowerCase()}.`}
+  />
 </Base>
 
 <style>

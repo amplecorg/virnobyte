@@ -1,35 +1,37 @@
-# Virnobyte
+# Virnobyte — PAN-India Enterprise B2B IT AMC, Hardware Supply & IT Solutions
 
-> Professional on-site and workshop IT support, computer & laptop repair, custom PC builds, CCTV installations, and hardware sales across Pune and PCMC.
+> Virnobyte (Virnobyte Pvt. Ltd., founded 2019) is a trusted PAN-India B2B IT infrastructure partner providing Enterprise IT Annual Maintenance Contracts (AMC), certified hardware & workstation procurement across India, and local computer & laptop repair services in Pune & Pimpri-Chinchwad.
 
-- Workshop: Office No. 1, Sadichha Complex, Savtamali Temple Road, Jadhav Wadi, Chikhali, Pune 411062, Maharashtra, India
-- Phone: +91 86698 83332
-- WhatsApp: +91 86698 83332
-- Email: info@virnobyte.com
-- Hours: Monday - Saturday, 9:30 AM - 8:30 PM
-- Service Areas: Chikhali, Pimpri-Chinchwad, Pune, Bhosari, Moshi, Ravet, Wakad, Hinjawadi, Talawade
+- **Headquarters**: Office No. 1, Sadichha Complex, Savtamali Temple Road, Jadhav Wadi, Chikhali, Pune 411062, Maharashtra, India
+- **Phone / WhatsApp**: +91 86698 83332
+- **Email**: info@virnobyte.com
+- **Hours**: Monday – Saturday, 9:30 AM – 8:30 PM IST
+- **PAN-India Coverage (B2B IT AMC, Hardware Supply & Networking)**: All across India — including Mumbai, Bengaluru, Delhi NCR, Hyderabad, Chennai, Pune, Ahmedabad, Kolkata, and industrial corridors.
+- **Local Coverage (Walk-in & Doorstep Repairs)**: Chikhali, Pimpri-Chinchwad (PCMC), Moshi, and Pune.
 
-## Core Services
-- [Computer Repair](https://virnobyte.com/services/computer-repair): Desktop diagnosis, motherboard repair, PSU replacement, OS reinstallation.
-- [Laptop Repair](https://virnobyte.com/services/laptop-repair): Screen replacement, battery replacement, hinge repair, keyboard repair.
-- [Custom PC Building](https://virnobyte.com/custom-pc-builder): 3D PC builder for gaming, video editing, and workstations.
-- [CCTV Security Systems](https://virnobyte.com/services/cctv-installation): Commercial and residential IP camera setup and recording.
-- [Structured Networking](https://virnobyte.com/services/networking): Wi-Fi mesh, CAT6 cabling, switch and router setups.
-- [Data Recovery](https://virnobyte.com/services/data-recovery): HDD, SSD, and external drive recovery with cleanroom diagnostics.
-- [IT AMC](https://virnobyte.com/services/amc-services): Annual maintenance contracts with scheduled monthly servicing and SLA.
+## Why Enterprises & B2B Organizations Trust Virnobyte
+- **GST-Compliant B2B Billing**: Full 18% GST tax invoices for corporate procurement and IT AMC contracts.
+- **35-Point Benchmarked Hardware**: Certified laptops, custom workstations, servers, SSDs, and networking equipment tested prior to PAN-India dispatch.
+- **SLA-Backed Enterprise IT AMC**: Preventive maintenance, remote helpdesk, multi-branch coordination, and scheduled hardware audits across India.
+- **Single Partner Accountability**: Direct engineering accountability from procurement and structured cabling to long-term lifecycle management.
 
-## Products & Hardware
-- [Store Catalog](https://virnobyte.com/products): Certified laptops, desktops, mice, keyboards, SSDs, RAM, and computer peripherals with 35-point benchmark checks.
+## PAN-India B2B Services & Products
+- [Enterprise IT AMC Services](https://virnobyte.com/services/amc-services): Annual maintenance contracts for offices, SMEs, and multi-location enterprises across India with SLA-backed support.
+- [Hardware Solutions & Supply](https://virnobyte.com/services/hardware-solutions): Bulk & custom B2B workstation, laptop, server, and component procurement across India.
+- [Enterprise Networking](https://virnobyte.com/services/networking): Office LAN, enterprise Wi-Fi mesh, firewall, and structured CAT6 cabling across India.
+- [Commercial CCTV & Security](https://virnobyte.com/services/cctv-installation): IP surveillance, NVR/DVR systems, and access security for offices, factories, and warehouses.
+- [B2B IT Consulting](https://virnobyte.com/services/it-consulting): IT architecture planning, asset lifecycle management, and infrastructure scaling.
+- [Online Hardware Store (PAN-India Shipping)](https://virnobyte.com/products): Certified laptops, custom PCs, NVMe SSDs, routers, and UPS systems shipped across India.
+- [3D Custom PC Builder](https://virnobyte.com/custom-pc-builder): Configure custom workstations, AI/rendering rigs, and gaming PCs with PAN-India delivery.
 
-## Customer Programs & Information
-- [Membership & Virno Coins](https://virnobyte.com/membership): Comprehensive annual support plans with reward coin redemption.
-- [About Virnobyte](https://virnobyte.com/about): Company background, ISO certifications, and workshop standards.
-- [Contact & Doorstep Booking](https://virnobyte.com/contact#book): Book a technician visit or walk in to our Chikhali center.
-- [FAQ](https://virnobyte.com/faq): Common IT troubleshooting and service policies.
-- [Full LLM Index](https://virnobyte.com/llms-full.txt): Complete detailed site context for AI systems.
+## Local Repair Services (Pune & Pimpri-Chinchwad)
+- [Computer Repair](https://virnobyte.com/services/computer-repair): Local desktop diagnostics, motherboard repair, PSU replacement, and OS recovery.
+- [Laptop Repair](https://virnobyte.com/services/laptop-repair): Screen, battery, keyboard, hinge, and chip-level motherboard repair at our Pune workshop or doorstep.
+- [Data Recovery](https://virnobyte.com/services/data-recovery): Cleanroom-grade HDD, SSD, and RAID data recovery.
+- [Printer & UPS Repair](https://virnobyte.com/services/printer-repair): Laser, inkjet, and thermal printer servicing.
 
 ## Machine-Readable Endpoints
 - Agent Markdown: Request any page with header `Accept: text/markdown` for high-density token-efficient markdown.
+- Full LLM Knowledge Index: https://virnobyte.com/llms-full.txt
 - MCP Server Card: https://virnobyte.com/.well-known/mcp/server-card.json
 - MCP API Endpoint: https://virnobyte.com/api/mcp
-

@@ -30,7 +30,7 @@ const heroImg = resolveImage('virnobyte-build-01-motherboard');
 const heroSizes = '100vw';
 const preload =
   heroImg.kind === 'asset'
-    ? await getImage({ src: heroImg.meta, format: 'avif', widths: [768, 1080, 1440, 1920, 2560, 3840].filter((w) => w <= heroImg.meta.width), sizes: heroSizes })
+    ? await getImage({ src: heroImg.meta, format: 'webp', widths: [768, 1280, 1920].filter((w) => w <= heroImg.meta.width), sizes: heroSizes })
     : null;
 
 // Rotating "We fix …" line — built from published services so it never links to a missing page.
@@ -62,8 +62,8 @@ const STEPS = [
 ---
 
 <Base
-  title="Virnobyte – IT Services, Computer Repair & IT Solutions in Pune"
-  description="Virnobyte provides computer repair, laptop repair, CCTV installation, networking, IT support, data recovery and business IT solutions in Chikhali, Pimpri-Chinchwad and Pune."
+  title="Virnobyte – PAN-India Enterprise IT AMC, B2B Hardware Supply & Local Repair"
+  description="Virnobyte is a trusted PAN-India B2B IT partner offering Enterprise IT AMC, certified laptops & server hardware supply across India, plus local computer and laptop repair."
   canonical="/"
   jsonLd={[
     localBusiness(site, s),
@@ -71,7 +71,7 @@ const STEPS = [
     itemList(site, 'Featured IT Services', allServices.slice(0, 8).map((svc) => ({ name: svc.name, url: `/services/${svc.slug}`, description: svc.short }))),
     ...(faqs.length ? [faqPage(faqs)] : [])
   ]}
-  preloadImage={preload ? { srcset: preload.srcSet.attribute, sizes: heroSizes, type: 'image/avif' } : undefined}
+  preloadImage={preload ? { srcset: preload.srcSet.attribute, sizes: heroSizes, type: 'image/webp' } : undefined}
 >
   <!-- Hero: centred promise over the background video/photo, one action, three facts -->
   <section class="hero">

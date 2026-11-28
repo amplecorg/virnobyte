@@ -13,15 +13,15 @@ const crumbs = [
   { name: 'Services', href: '/services' },
 ];
 const INTRO: Record<string, string> = {
-  'Repair & support': 'Diagnosis-first repairs for computers, laptops, printers and storage — walk in at Chikhali or book a doorstep visit.',
-  'Security & networks': 'CCTV and networks planned around your premises, installed cleanly and documented.',
-  'Business IT': 'Ongoing support, 3D futuristic web development, infrastructure and planning for offices, brands and growing teams.',
+  'Repair & support': 'Local diagnosis-first repairs for computers, laptops, printers and storage — walk in at our Pune workshop or book a doorstep visit.',
+  'Security & networks': 'Enterprise CCTV surveillance and structured networking planned around your premises across India.',
+  'Business IT': 'PAN-India Enterprise IT AMC, B2B hardware procurement, cloud infrastructure, and 3D futuristic web development for growing teams and corporations.',
 };
 ---
 
 <Base
-  title="IT Services in Pune & Pimpri-Chinchwad | Virnobyte"
-  description="Computer and laptop repair, CCTV, networking, 3D website development, data recovery, IT AMC, and business IT services from Virnobyte in Chikhali, Pimpri-Chinchwad and Pune."
+  title="Enterprise IT AMC, Hardware Solutions & Repair Services | Virnobyte"
+  description="PAN-India Enterprise IT AMC, B2B hardware procurement, networking, CCTV, 3D web development, and local computer & laptop repair services from Virnobyte."
   canonical="/services"
   jsonLd={[
     breadcrumbs(Astro.site!, crumbs),
@@ -30,9 +30,9 @@ const INTRO: Record<string, string> = {
 >
   <PageHero
     crumbs={crumbs}
-    eyebrow="Chikhali · Pimpri-Chinchwad · Pune"
-    title="IT services for homes and businesses in Pune"
-    lede={`${all.length} services, one local team. Every job starts with a diagnosis and an itemised quote you approve.`}
+    eyebrow="PAN-India Enterprise IT & Local Repair"
+    title="Enterprise IT AMC, Infrastructure & Repair Services"
+    lede={`${all.length} specialized IT services: PAN-India B2B IT AMC and hardware supply for enterprises, plus local computer & laptop repair.`}
   />
   {
     groups.map((g) => (

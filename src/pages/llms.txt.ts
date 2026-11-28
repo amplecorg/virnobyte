@@ -11,7 +11,7 @@ export const GET: APIRoute = ({ site }) => {
     body = readFileSync(filePath, 'utf-8');
     body = body.replace(/https:\/\/virnobyte\.com/g, origin);
   } else {
-    body = `# Virnobyte\n> IT Services, Computer Repair & Hardware in Pune & PCMC.\nWebsite: ${origin}\n`;
+    body = `# Virnobyte\n> PAN-India Enterprise B2B IT AMC, Hardware Supply & Local Computer Repair.\nWebsite: ${origin}\n`;
   }
 
   return new Response(body, {

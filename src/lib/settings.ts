@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS = {
     foundedYear: 2019,
     // Left empty on purpose: opening hours are shown (and added to schema) only once the business supplies them.
     hours: 'Mo-Sa 09:30-20:30',
-    serviceAreas: ['Chikhali', 'Pimpri-Chinchwad', 'Pune'],
+    serviceAreas: ['India', 'Mumbai', 'Bengaluru', 'Delhi NCR', 'Hyderabad', 'Chennai', 'Pune', 'Pimpri-Chinchwad'],
     social: {
       facebook: 'https://www.facebook.com/virnobyte',
       x: 'https://x.com/virnobyte',
@@ -31,14 +31,14 @@ export const DEFAULT_SETTINGS = {
     },
   },
   home: {
-    eyebrow: 'Workshop in Chikhali · Doorstep service across Pimpri-Chinchwad & Pune',
-    h1: 'Professional IT Services & Computer Solutions in Pune',
+    eyebrow: 'PAN-India B2B IT AMC & Hardware Supply · Local Repair in Pune',
+    h1: 'Enterprise IT AMC & Certified Hardware Solutions',
     lede:
-      'Computer and laptop repair, CCTV, networking and complete business IT support — diagnosed first, quoted clearly, and fixed by technicians who explain what they did.',
+      'Trusted B2B IT partner across India for managed IT AMC contracts, enterprise hardware supply, servers, and networking — plus local computer & laptop repair.',
     facts: [
-      { value: 'Since 2019', label: 'Repairing and supporting IT in Pune' },
-      { value: 'Doorstep', label: 'Visits for homes and offices' },
-      { value: 'Itemised', label: 'Quote before any work starts' },
+      { value: 'PAN-India', label: 'B2B Hardware Supply & Enterprise IT AMC' },
+      { value: 'Since 2019', label: 'Trusted by Businesses & Enterprises' },
+      { value: 'SLA Backed', label: 'GST Invoiced · Managed IT & Local Repairs' },
     ],
     heroImage: 'virnobyte-inverter-installation',
     heroAlt: 'Technician repairing a circuit board with a screwdriver at the Virnobyte workbench',

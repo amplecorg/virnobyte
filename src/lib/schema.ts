@@ -25,10 +25,12 @@ export function localBusiness(site: URL | string, s: Settings = getSettings()) {
 
   const node: Record<string, unknown> = {
     '@context': 'https://schema.org',
-    '@type': ['Organization', 'LocalBusiness', 'ComputerStore'],
+    '@type': ['Organization', 'ProfessionalService', 'ComputerStore', 'LocalBusiness'],
     '@id': organizationId(site),
     name: c.name,
     legalName: c.legalName,
+    description:
+      'Virnobyte is a trusted PAN-India B2B IT infrastructure partner providing Enterprise IT AMC services, certified laptops, servers & hardware procurement across India, alongside local computer and laptop repair.',
     url: absolute(site, '/'),
     logo: absolute(site, '/virnobyte-logo.png'),
     image: absolute(site, '/og/default.jpg'),
@@ -46,10 +48,25 @@ export function localBusiness(site: URL | string, s: Settings = getSettings()) {
     },
     hasMap: c.mapLink,
     sameAs,
-    areaServed: s.business.serviceAreas.map((name) => ({ '@type': 'City', name })),
+    areaServed: [
+      { '@type': 'Country', name: 'India' },
+      ...['Mumbai', 'Bengaluru', 'Delhi', 'Hyderabad', 'Chennai', 'Pune', 'Ahmedabad'].map((name) => ({ '@type': 'City', name })),
+    ],
+    audience: {
+      '@type': 'BusinessAudience',
+      audienceType: 'Enterprises, Corporate Offices, SMEs, Startups & Institutions across India',
+    },
     knowsAbout: [
-      'Computer repair', 'Laptop repair', 'CCTV installation', 'Networking', 'IT support',
-      'Data recovery', 'Printer repair', 'IT AMC', 'Virus removal', 'IT consulting',
+      'Enterprise IT AMC Services India',
+      'B2B IT Hardware Procurement',
+      'Managed IT Infrastructure & Support',
+      'Server & Network Administration',
+      'Commercial CCTV & Access Control',
+      'Structured Cabling & Enterprise Wi-Fi',
+      'Workstation & Business Laptop Supply',
+      'Computer & Laptop Repair',
+      'Data Recovery',
+      'Custom IT Solutions',
     ],
   };
   return node;
@@ -80,7 +97,19 @@ export function breadcrumbs(site: URL | string, items: { name: string; href: str
   };
 }
 
+const PAN_INDIA_SERVICES = new Set([
+  'amc-services',
+  'hardware-solutions',
+  'networking',
+  'cctv-installation',
+  'software-solutions',
+  'it-consulting',
+  'custom-it-solutions',
+  'website-development',
+]);
+
 export function serviceNode(site: URL | string, svc: { name: string; description: string; slug: string }, areas: string[]) {
+  const isPanIndia = PAN_INDIA_SERVICES.has(svc.slug);
   return {
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -90,7 +119,17 @@ export function serviceNode(site: URL | string, svc: { name: string; description
     description: svc.description,
     url: absolute(site, `/services/${svc.slug}`),
     provider: { '@id': organizationId(site) },
-    areaServed: areas.map((name) => ({ '@type': 'City', name })),
+    areaServed: isPanIndia
+      ? [{ '@type': 'Country', name: 'India' }]
+      : areas.map((name) => ({ '@type': 'City', name })),
+    ...(isPanIndia
+      ? {
+          audience: {
+            '@type': 'BusinessAudience',
+            audienceType: 'Enterprises, SMEs & Commercial Organizations across India',
+          },
+        }
+      : {}),
   };
 }
 
@@ -178,6 +217,11 @@ export function productNode(
       availability: 'https://schema.org/InStock',
       url: absolute(site, `/products/${p.slug}`),
       seller: { '@id': organizationId(site) },
+      areaServed: { '@type': 'Country', name: 'India' },
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'IN' },
+      },
     },
   };
 }
