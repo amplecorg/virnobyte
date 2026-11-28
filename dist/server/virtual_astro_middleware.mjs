@@ -1,13 +1,13 @@
 import { t as sequence, ut as defineMiddleware } from "./chunks/sequence_BTIhAKFo.mjs";
 import { n as all, r as db } from "./chunks/db_CrQR8QZK.mjs";
-import { n as getSettings } from "./chunks/settings__K_g9Zjr.mjs";
-import { r as sendEmail } from "./chunks/mail_B7CKmu6i.mjs";
-import { u as userFromCookies } from "./chunks/auth_DefuYXld.mjs";
+import { n as getSettings } from "./chunks/settings_CWh-h-2q.mjs";
+import { r as sendEmail } from "./chunks/mail_B3l4YjXb.mjs";
+import { u as userFromCookies } from "./chunks/auth_BEPz2kE3.mjs";
 import { n as escapeHtml } from "./chunks/format_6aaLy6w7.mjs";
-import { t as generatePageMarkdown } from "./chunks/agent-markdown_CTuEuBsP.mjs";
+import { t as generatePageMarkdown } from "./chunks/agent-markdown_CTDeizi2.mjs";
 import { f as onLowStock, l as expireHolds, m as reconcileOrderStock, o as allocationsByIds, p as onStockEvents, x as syncProducts } from "./chunks/stock_CkuKY_dx.mjs";
-import { t as reconcileOrder } from "./chunks/checkout_CLa961xH.mjs";
-import { n as refundOrderCoins } from "./chunks/coins_wWNsbdAB.mjs";
+import { t as reconcileOrder } from "./chunks/checkout_Ibx5P9aK.mjs";
+import { n as refundOrderCoins } from "./chunks/coins_DcsvHxaY.mjs";
 //#region src/lib/inventory/notify.ts
 /**
 * Emails sent by inventory. Fire-and-forget: a mail failure never blocks an order or a stock update.
@@ -169,6 +169,11 @@ function startInventoryJobs() {
 //#region src/middleware.ts
 var LEGACY = {
 	"/memberships": "/membership",
+	"/our-services": "/services",
+	"/quality-it-hardware-services-2": "/services/hardware-solutions",
+	"/cpu-desktop-and-laptop-repair-policy": "/terms-and-conditions",
+	"/it-annual-maintenance-contract-amc-terms-and-conditions": "/services/amc-services",
+	"/board-committee": "/about",
 	"/shop": "/products",
 	"/my-account": "/account",
 	"/terms-conditions": "/terms-and-conditions",

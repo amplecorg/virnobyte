@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS = {
     },
   },
   home: {
-    eyebrow: 'PAN-India B2B IT AMC & Hardware Supply · Local Repair in Pune',
+    eyebrow: 'PAN-India B2B IT AMC, Enterprise Hardware & Managed IT Solutions',
     h1: 'Enterprise IT AMC & Certified Hardware Solutions',
     lede:
       'Trusted B2B IT partner across India for managed IT AMC contracts, enterprise hardware supply, servers, and networking — plus local computer & laptop repair.',
@@ -196,7 +196,21 @@ export function getSettings(): Settings {
         /* ignore corrupt rows; defaults apply */
       }
     }
-    return merge(DEFAULT_SETTINGS, stored);
+    const merged = merge(DEFAULT_SETTINGS, stored);
+    // Upgrade legacy Pune/Chikhali-bound home hero text if stored in an older DB snapshot
+    if (
+      typeof merged.home?.eyebrow === 'string' &&
+      /Workshop in Chikhali|Pimpri-Chinchwad/i.test(merged.home.eyebrow)
+    ) {
+      merged.home.eyebrow = DEFAULT_SETTINGS.home.eyebrow;
+    }
+    if (
+      typeof merged.home?.h1 === 'string' &&
+      /Solutions in Pune/i.test(merged.home.h1)
+    ) {
+      merged.home.h1 = DEFAULT_SETTINGS.home.h1;
+    }
+    return merged;
   } catch (err) {
     console.warn('[Virnobyte Settings] Failed to load settings from DB, using defaults:', err);
     return DEFAULT_SETTINGS;

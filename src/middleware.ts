@@ -6,6 +6,11 @@ import { startInventoryJobs } from './lib/inventory/jobs';
 // Old WordPress URLs → new canonical pages (permanent redirects keep their link equity).
 const LEGACY: Record<string, string> = {
   '/memberships': '/membership',
+  '/our-services': '/services',
+  '/quality-it-hardware-services-2': '/services/hardware-solutions',
+  '/cpu-desktop-and-laptop-repair-policy': '/terms-and-conditions',
+  '/it-annual-maintenance-contract-amc-terms-and-conditions': '/services/amc-services',
+  '/board-committee': '/about',
   '/shop': '/products',
   '/my-account': '/account',
   '/terms-conditions': '/terms-and-conditions',
