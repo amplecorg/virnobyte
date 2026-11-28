@@ -216,21 +216,7 @@ const hpCategories = [
           <li><Icon name="receipt" size={18} /> <span><strong>Secure checkout</strong> &amp; GST bill</span></li>
         </ul>
       </div>
-      <div class="hp-store-trust-badges">
-        <span class="hp-trust-tag">
-          <Icon name="shield" size={14} /> 100% Tested &amp; Genuine
-          <Icon name="shield" size={13} /> 100% Genuine Certified Hardware
-        </span>
-        <span class="hp-trust-tag">
-          <Icon name="clock" size={14} /> 7-Day Replacement Policy
-          <Icon name="clock" size={13} /> 7-Day Replacement Policy
-        </span>
-        <span class="hp-trust-tag">
-          <Icon name="wrench" size={14} /> Free Setup in {c.locality} &amp; Pune
-          <Icon name="wrench" size={13} /> Free Setup in {c.locality} &amp; Pune
-        </span>
-      </div>
-    </div>
+    </section>
   </div>
 
   <section class="section hp-catalog-section">
@@ -249,7 +235,6 @@ const hpCategories = [
               role="tab"
               aria-selected={idx === 0 ? 'true' : 'false'}
             >
-              <div class="hp-cat-img-box">
               <div class="hp-cat-img-well">
                 <img src={cat.image} alt={cat.label} loading="lazy" decoding="async" />
               </div>
@@ -264,7 +249,6 @@ const hpCategories = [
       <div class="hp-toolbar">
         <div class="hp-search-box">
           <span class="hp-search-icon" aria-hidden="true">
-            <Icon name="search" size={18} />
             <Icon name="search" size={17} />
           </span>
           <input
@@ -277,7 +261,6 @@ const hpCategories = [
         </div>
 
         <div class="hp-sort-row">
-          <span class="hp-sort-label">Sort By:</span>
           <span class="hp-sort-label">Sort:</span>
           <div class="hp-sort-pills">
             <button type="button" class="hp-sort-btn active" data-sort="relevance">Popularity</button>
@@ -291,17 +274,13 @@ const hpCategories = [
       {/* ── 3. Amazon/HP Compact Related Products Showcase ── */}
       {/* ── 4. Main Products Showcase (Clean & Sober E-Commerce Header) ── */}
       <div class="hp-related-section">
-        <div class="hp-related-header">
-          <h2 class="hp-related-title">Related products with free delivery on eligible orders</h2>
-          <div class="hp-related-meta">
-            <span class="hp-page-badge" id="hp-item-count">Showing {items.length} products</span>
         <div class="hp-catalog-meta-row">
           <div class="hp-catalog-title-group">
             <h1 class="hp-catalog-title" id="hp-catalog-category-name">All Hardware Products</h1>
             <span class="hp-catalog-count-pill" id="hp-item-count">{items.length} Products</span>
           </div>
           <div class="hp-catalog-assurance">
-            <span>🚚 Free doorstep delivery &amp; on-site hardware setup across PCMC &amp; Pune</span>
+            <span>🚚 Express PAN-India delivery &amp; GST-invoiced B2B hardware procurement</span>
           </div>
         </div>
 
