@@ -69,6 +69,9 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
               ))
             }
           </div>
+          <div class="mega-foot">
+            <a href="/services" class="mega-all">View all {svc.length} IT services →</a>
+          </div>
         </div>
       </details>
 
@@ -345,6 +348,29 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
         closeMenu();
         toggleBtn?.focus();
       }
+      if (e.key === 'Escape') {
+        document.querySelectorAll('[data-dropdown][open]').forEach((d) => d.removeAttribute('open'));
+      }
+    });
+
+    // Desktop hover & outside-click support for Services mega-menu
+    document.querySelectorAll('[data-dropdown]').forEach((dd) => {
+      let closeTimer;
+      const openDd = () => {
+        clearTimeout(closeTimer);
+        dd.setAttribute('open', '');
+      };
+      const scheduleClose = () => {
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => dd.removeAttribute('open'), 130);
+      };
+      dd.addEventListener('mouseenter', openDd);
+      dd.addEventListener('mouseleave', scheduleClose);
+      document.addEventListener('click', (e) => {
+        if (dd.hasAttribute('open') && e.target instanceof Node && !dd.contains(e.target)) {
+          dd.removeAttribute('open');
+        }
+      });
     });
 
     // ── Cart badge + "Add to Cart" buttons (any element with data-add-to-cart="<slug>") ──
@@ -528,6 +554,14 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
   .services-menu {
     position: relative;
   }
+  .services-menu::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 14px;
+  }
   .services-menu[open] summary :global(svg) {
     transform: rotate(180deg);
   }
@@ -583,6 +617,22 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
   .mega li a:hover {
     color: var(--accent);
     background: var(--paper);
+  }
+  .mega-foot {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: flex-end;
+  }
+  .mega-all {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .mega-all:hover {
+    text-decoration: underline;
   }
 
   /* ── Header Actions ─────────────────────────────────────────── */

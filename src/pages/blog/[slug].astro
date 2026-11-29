@@ -24,20 +24,23 @@ const related = services().filter((x) => p.related.includes(x.slug));
 const more = posts(4).filter((x) => x.slug !== p.slug).slice(0, 3);
 const og = `/og/posts/${p.slug}.jpg`;
 
-// Customizable image size and fit
-const imgSize = p.image_size || '21/9';
-let coverAspect = '21 / 9';
-let coverMaxHeight = 'none';
+// Customizable image size and fit (default to natural/contain so embedded text/branding is never cropped)
+const imgSize = p.image_size && p.image_size !== '21/9' ? p.image_size : 'natural';
+let coverAspect = 'auto';
+let coverMaxHeight = '540px';
 
 if (imgSize === '16/9') {
   coverAspect = '16 / 9';
+  coverMaxHeight = 'none';
 } else if (imgSize === '16/10') {
   coverAspect = '16 / 10';
+  coverMaxHeight = 'none';
 } else if (imgSize === '4/3') {
   coverAspect = '4 / 3';
+  coverMaxHeight = 'none';
 } else if (imgSize === 'natural') {
   coverAspect = 'auto';
-  coverMaxHeight = '560px';
+  coverMaxHeight = '540px';
 } else if (imgSize === 'compact') {
   coverAspect = '21 / 9';
   coverMaxHeight = '320px';
@@ -45,7 +48,7 @@ if (imgSize === '16/9') {
   coverAspect = '16 / 9';
   coverMaxHeight = '560px';
 }
-const coverFit = imgSize === 'natural' ? (p.image_fit || 'contain') : (p.image_fit || 'cover');
+const coverFit = imgSize === 'natural' ? 'contain' : (p.image_fit || 'contain');
 ---
 
 <Base
@@ -241,26 +244,31 @@ const coverFit = imgSize === 'natural' ? (p.image_fit || 'contain') : (p.image_f
   .head {
     background: var(--surface);
     border-bottom: 1px solid var(--line);
-    padding-bottom: 0;
+    padding-bottom: var(--space-7);
   }
   .narrow {
     max-width: calc(780px + 2 * var(--gutter));
   }
   .head h1 {
-    font-size: clamp(2rem, 1.4rem + 2.6vw, 3.5rem);
+    font-size: clamp(1.9rem, 1.35rem + 2.3vw, 3rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
   }
   .cover {
-    max-width: calc(1200px + 2 * var(--gutter));
-    margin-top: var(--space-7);
-    transform: translateY(var(--space-6));
+    max-width: calc(920px + 2 * var(--gutter));
+    margin-top: var(--space-6);
   }
+  .cover :global(picture),
   .cover :global(img) {
     width: 100%;
-    aspect-ratio: var(--cover-aspect, 21 / 9);
-    max-height: var(--cover-max-height, none);
-    object-fit: var(--cover-fit, cover);
+    aspect-ratio: var(--cover-aspect, auto);
+    max-height: var(--cover-max-height, 540px);
+    object-fit: var(--cover-fit, contain);
     border-radius: var(--radius-l);
-    box-shadow: var(--shadow);
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+    display: block;
   }
   .body {
     padding-top: var(--space-7);

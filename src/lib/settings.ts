@@ -163,11 +163,11 @@ export const DEFAULT_SETTINGS = {
       'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
   },
   blog: {
-    eyebrow: 'Guides',
-    title: 'Practical IT advice from our workshop',
-    lede: 'What we see every week in Pimpri-Chinchwad and Pune, written up so you can fix, prevent or plan.',
-    leadImageSize: '16/9',
-    gridImageSize: '16/10',
+    eyebrow: 'Knowledge Hub',
+    title: 'IT Infrastructure, Hardware & Tech Guides',
+    lede: 'Practical guides on enterprise IT AMC, hardware procurement, networking, cybersecurity, and troubleshooting.',
+    leadImageSize: 'natural',
+    gridImageSize: 'natural',
   },
 };
 
