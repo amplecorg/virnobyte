@@ -1,0 +1,78 @@
+---
+interface Props {
+  vendorName?: string;
+  vendorSlug?: string;
+  defaultIdentifier?: string;
+  hasPassword?: boolean;
+  error?: string;
+}
+
+const {
+  vendorName,
+  vendorSlug,
+  defaultIdentifier = '',
+  hasPassword = true,
+  error = '',
+} = Astro.props;
+---
+
+<section class="sh-card sh-signin" style="max-width:440px;margin:32px auto;padding:28px">
+  <div style="margin-bottom:18px">
+    <span style="display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#0284c7;background:#e0f2fe;padding:3px 9px;border-radius:999px;margin-bottom:10px">
+      Vendor Portal Login
+    </span>
+    <h1 style="font-size:1.35rem;margin:0 0 6px">{vendorName ? `Sign in · ${vendorName}` : 'Seller Hub Sign In'}</h1>
+    <p class="small muted" style="margin:0">
+      Enter your vendor credentials to manage stock, confirm inventory, and ship orders.
+    </p>
+  </div>
+
+  {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
+
+  {!hasPassword && vendorSlug && (
+    <p class="alert" style="margin-bottom:14px;background:#fffbeb;border-color:#fde68a;color:#92400e">
+      Password has not been set for <strong>{vendorName}</strong> yet. Please ask Virnobyte admin to set a Seller Hub password in Admin → Vendors.
+    </p>
+  )}
+
+  <form method="post" style="display:grid;gap:14px">
+    <div>
+      <label for="v-id" style="display:block;font-size:13px;font-weight:600;margin-bottom:5px">
+        Vendor ID or Email
+      </label>
+      <input
+        id="v-id"
+        name="identifier"
+        type="text"
+        required
+        autocomplete="username"
+        value={defaultIdentifier}
+        placeholder={vendorSlug ? `${vendorSlug} or vendor@email.com` : 'e.g. examplevendor01 or email'}
+        style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;box-sizing:border-box"
+      />
+    </div>
+
+    <div>
+      <label for="v-pw" style="display:block;font-size:13px;font-weight:600;margin-bottom:5px">
+        Password
+      </label>
+      <input
+        id="v-pw"
+        name="password"
+        type="password"
+        required
+        autocomplete="current-password"
+        placeholder="Enter your Seller Hub password"
+        style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;box-sizing:border-box"
+      />
+    </div>
+
+    <button class="btn btn--block" type="submit" style="margin-top:4px">
+      Sign in to Seller Hub →
+    </button>
+  </form>
+
+  <p class="small muted" style="margin-top:16px;text-align:center">
+    Forgot your password? Contact Virnobyte support to reset your vendor credentials.
+  </p>
+</section>

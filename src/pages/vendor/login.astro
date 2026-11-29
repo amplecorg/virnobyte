@@ -1,0 +1,35 @@
+---
+import Vendor from '@/layouts/Vendor.astro';
+import VendorLoginForm from '@/components/vendor/VendorLoginForm.astro';
+import { rateLimit } from '@/lib/auth';
+import { isSecure } from '@/lib/commerce/http';
+import { authenticateVendor, vendorFromCookies } from '@/lib/inventory/vendor';
+
+const current = vendorFromCookies(Astro.cookies);
+if (current) return Astro.redirect('/vendor', 303);
+
+let error = '';
+let identifier = '';
+
+if (Astro.request.method === 'POST') {
+  if (!rateLimit(`vendor-login:${Astro.clientAddress}`, 12, 10 * 60_000)) {
+    error = 'Too many sign-in attempts. Please wait a few minutes and try again.';
+  } else {
+    const f = await Astro.request.formData();
+    identifier = String(f.get('identifier') ?? '').trim();
+    const password = String(f.get('password') ?? '');
+    const res = authenticateVendor(Astro.cookies, { identifier, password }, isSecure(Astro));
+    if (res.ok) {
+      return Astro.redirect('/vendor', 303);
+    }
+    error = res.error;
+  }
+}
+
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<Vendor title="Sign in" isLoginPage>
+  <VendorLoginForm defaultIdentifier={identifier} error={error} />
+</Vendor>

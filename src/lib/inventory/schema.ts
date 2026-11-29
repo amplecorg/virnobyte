@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS inv_sources (
   stale_hours INTEGER NOT NULL DEFAULT 24,
   stock_updated_at TEXT,
   portal_token_hash TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL DEFAULT '',
   portal_last_seen TEXT,
   notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

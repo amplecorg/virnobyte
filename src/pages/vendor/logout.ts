@@ -3,5 +3,5 @@ import { signOutVendor } from '@/lib/inventory/vendor';
 
 export const POST: APIRoute = (ctx) => {
   signOutVendor(ctx.cookies);
-  return ctx.redirect('/vendor', 303);
+  return ctx.redirect('/vendor/login', 303);
 };

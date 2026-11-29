@@ -709,6 +709,9 @@ export function db(): any {
       if (!srcCols.includes('slug')) {
         d.exec("ALTER TABLE inv_sources ADD COLUMN slug TEXT NOT NULL DEFAULT ''");
       }
+      if (!srcCols.includes('password_hash')) {
+        d.exec("ALTER TABLE inv_sources ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''");
+      }
       d.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_sources_slug ON inv_sources(slug) WHERE slug != ''");
       const missingSlug = d.prepare("SELECT id, name FROM inv_sources WHERE kind = 'vendor' AND slug = ''").all() as { id: number; name: string }[];
       for (const v of missingSlug) {

@@ -10,8 +10,9 @@ interface Props {
   active?: 'home' | 'orders' | 'inventory';
   /** Orders waiting to ship, shown as a badge on the Orders tab. */
   toShip?: number;
+  isLoginPage?: boolean;
 }
-const { title, vendorName, active, toShip = 0 } = Astro.props;
+const { title, vendorName, active, toShip = 0, isLoginPage = false } = Astro.props;
 const NAV = [
   { key: 'home', href: '/vendor', label: 'Home' },
   { key: 'orders', href: '/vendor/orders', label: 'Orders', badge: toShip },
@@ -60,12 +61,15 @@ const NAV = [
     </header>
     <main class="sh-main inv">
       {
-        vendorName ? (
+        vendorName || isLoginPage ? (
           <slot />
         ) : (
           <section class="sh-card sh-signin">
-            <h1>Please open your Seller Hub link</h1>
-            <p>Your Seller Hub opens from the private link Virnobyte sent you on WhatsApp or email. If you lost it, ask Virnobyte for a new one.</p>
+            <h1>Sign in to Seller Hub</h1>
+            <p>Please sign in with your Vendor ID / email and password, or open your dedicated vendor portal URL.</p>
+            <p style="margin-top:14px">
+              <a class="btn" href="/vendor/login">Go to Vendor Login →</a>
+            </p>
           </section>
         )
       }

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { db } from '../db';
+import { hashPassword, verifyPassword } from '../password';
 
 /**
  * Vendor portal access.
@@ -102,6 +103,73 @@ export interface VendorSession {
   email: string;
   update_method: string;
   slug: string;
+  has_password?: boolean;
+}
+
+export function setVendorPassword(sourceId: number, plainPassword: string) {
+  const pw = String(plainPassword || '');
+  if (pw.length < 6) {
+    throw new Error('Vendor password must be at least 6 characters.');
+  }
+  db()?.prepare("UPDATE inv_sources SET password_hash = ? WHERE id = ? AND kind = 'vendor'").run(hashPassword(pw), sourceId);
+}
+
+export function authenticateVendor(
+  cookies: AstroCookies,
+  { identifier, password, slug }: { identifier: string; password: string; slug?: string },
+  secure: boolean,
+): { ok: true; vendor: VendorSession } | { ok: false; error: string } {
+  const idClean = String(identifier || '').trim().toLowerCase();
+  const pw = String(password || '');
+  if (!idClean || !pw) return { ok: false, error: 'Please enter both your login ID / email and password.' };
+
+  const d = db();
+  if (!d) return { ok: false, error: 'Database unavailable.' };
+
+  let row: (VendorSession & { password_hash: string; phone: string }) | undefined;
+  if (slug) {
+    const slugClean = normalizeVendorSlug(slug);
+    row = d
+      .prepare(
+        "SELECT id, name, email, phone, update_method, slug, password_hash FROM inv_sources WHERE slug = ? AND slug != '' AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
+      )
+      .get(slugClean) as any;
+    if (row) {
+      const phoneDigits = String(row.phone || '').replace(/\D/g, '').slice(-10);
+      const idDigits = idClean.replace(/\D/g, '').slice(-10);
+      const matchesId =
+        idClean === String(row.slug || '').toLowerCase() ||
+        (row.email && idClean === row.email.toLowerCase()) ||
+        (phoneDigits && idDigits === phoneDigits);
+      if (!matchesId) row = undefined;
+    }
+  } else {
+    row = d
+      .prepare(
+        "SELECT id, name, email, phone, update_method, slug, password_hash FROM inv_sources WHERE (lower(slug) = ? OR (email != '' AND lower(email) = ?)) AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
+      )
+      .get(idClean, idClean) as any;
+  }
+
+  if (!row || !row.password_hash) {
+    return { ok: false, error: 'Invalid credentials or Seller Hub password not set yet.' };
+  }
+  if (!verifyPassword(pw, row.password_hash)) {
+    return { ok: false, error: 'Incorrect password. Please try again.' };
+  }
+
+  cookies.set(VENDOR_COOKIE, signVendorId(row.id), {
+    path: '/vendor',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure,
+    maxAge: COOKIE_DAYS * 86400,
+  });
+  d.prepare("UPDATE inv_sources SET portal_last_seen = datetime('now') WHERE id = ?").run(row.id);
+  return {
+    ok: true,
+    vendor: { id: row.id, name: row.name, email: row.email, update_method: row.update_method, slug: row.slug },
+  };
 }
 
 export function issuePortalToken(sourceId: number): string {
@@ -123,11 +191,20 @@ export function vendorBySlug(slug: string | undefined | null): VendorSession | u
   if (!clean || RESERVED_SLUGS.has(clean)) return undefined;
   const d = db();
   if (!d) return undefined;
-  return d
+  const row = d
     .prepare(
-      "SELECT id, name, email, update_method, slug FROM inv_sources WHERE slug = ? AND slug != '' AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
+      "SELECT id, name, email, update_method, slug, password_hash FROM inv_sources WHERE slug = ? AND slug != '' AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
     )
-    .get(clean) as VendorSession | undefined;
+    .get(clean) as (VendorSession & { password_hash: string }) | undefined;
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    update_method: row.update_method,
+    slug: row.slug,
+    has_password: Boolean(row.password_hash),
+  };
 }
 
 export function vendorByToken(token: string | undefined | null): VendorSession | undefined {
