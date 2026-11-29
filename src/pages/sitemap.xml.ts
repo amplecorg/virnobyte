@@ -16,7 +16,8 @@ export const GET: APIRoute = ({ site }) => {
   for (const s of all<{ slug: string }>('SELECT slug FROM services WHERE published = 1 ORDER BY sort')) add(`/services/${s.slug}`, '0.9');
   add('/membership', '0.8');
   add('/custom-pc-builder', '0.8');
-  add('/products', '0.7');
+  add('/products', '0.8');
+  for (const pr of all<{ slug: string }>('SELECT slug FROM products WHERE published = 1 ORDER BY sort, id')) add(`/products/${pr.slug}`, '0.7');
   add('/about', '0.7');
   add('/contact', '0.8');
   add('/faq', '0.6');
@@ -29,8 +30,7 @@ export const GET: APIRoute = ({ site }) => {
   ))
     add(`/blog/${p.slug}`, '0.6', p.updated_at);
   add('/portfolio', '0.6');
-  const proj = projects();
-  for (const slug of Object.keys(PORTFOLIO_CATEGORIES)) if (proj.some((p) => p.category === slug)) add(`/portfolio/${slug}`, '0.5');
+  for (const slug of Object.keys(PORTFOLIO_CATEGORIES)) add(`/portfolio/${slug}`, '0.6');
   if (gallery().length) add('/gallery', '0.4');
   add('/privacy-policy', '0.2');
   add('/terms-and-conditions', '0.2');

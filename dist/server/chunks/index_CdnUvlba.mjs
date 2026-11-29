@@ -31,8 +31,8 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 		count: all.filter((p) => p.category === slug).length
 	}));
 	return renderTemplate`${renderComponent($$result, "Base", $$Base, {
-		"title": "IT, CCTV & Networking Projects in Pune | Virnobyte Portfolio",
-		"description": "Virnobyte project portfolio: CCTV installations, office networks, office IT setups and hardware installations for businesses in Pimpri-Chinchwad and Pune.",
+		"title": "Enterprise IT, CCTV & Networking Projects | Virnobyte Portfolio",
+		"description": "Virnobyte project portfolio: enterprise CCTV surveillance, structured office networks, IT infrastructure setups and hardware deployments across India.",
 		"canonical": "/portfolio",
 		"image": "/og/pages/portfolio.jpg",
 		"jsonLd": breadcrumbs(Astro.site, crumbs),
@@ -40,8 +40,8 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 	}, { "default": ($$result) => renderTemplate` ${renderComponent($$result, "PageHero", $$PageHero, {
 		"crumbs": crumbs,
 		"eyebrow": "Our work",
-		"title": "Projects across Pimpri-Chinchwad and Pune",
-		"lede": "CCTV, networking, office IT and hardware installations, documented with the scope of each job.",
+		"title": "Enterprise IT, Networking & Hardware Deployments",
+		"lede": "Commercial CCTV, structured networking, office IT setups and hardware installations delivered across India.",
 		"data-astro-cid-ght3iha2": true
 	})} ${maybeRenderHead($$result)}<section class="section" data-astro-cid-ght3iha2> <div class="wrap" data-astro-cid-ght3iha2> <ul class="cats" data-astro-cid-ght3iha2> ${cats.map((c) => renderTemplate`<li data-reveal data-astro-cid-ght3iha2> <a${addAttribute(`/portfolio/${c.slug}`, "href")} class="cat" data-astro-cid-ght3iha2> <h2 data-astro-cid-ght3iha2>${c.name}</h2> <p class="small muted" data-astro-cid-ght3iha2>${c.blurb}</p> <span class="small" data-astro-cid-ght3iha2>${c.count ? `${c.count} project${c.count > 1 ? "s" : ""}` : "Projects coming soon"} ${renderComponent($$result, "Icon", $$Icon, {
 		"name": "arrow",

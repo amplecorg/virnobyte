@@ -36,11 +36,10 @@ var $$Category = createComponent(($$result, $$props, $$slots) => {
 		}
 	];
 	return renderTemplate`${renderComponent($$result, "Base", $$Base, {
-		"title": `${cat.name} in Pune & Pimpri-Chinchwad | Virnobyte`,
-		"description": `${cat.blurb} Completed by Virnobyte for customers in Chikhali, Pimpri-Chinchwad and Pune.`,
+		"title": `${cat.name} & Enterprise IT Case Studies | Virnobyte`,
+		"description": `${cat.blurb} Enterprise deployments and IT infrastructure installations delivered by Virnobyte across India.`,
 		"canonical": `/portfolio/${slug}`,
 		"image": `/og/portfolio/${slug}.jpg`,
-		"noindex": items.length === 0,
 		"jsonLd": breadcrumbs(Astro.site, crumbs)
 	}, { "default": ($$result) => renderTemplate` ${renderComponent($$result, "PageHero", $$PageHero, {
 		"crumbs": crumbs,

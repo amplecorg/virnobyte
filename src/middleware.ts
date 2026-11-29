@@ -6,11 +6,6 @@ import { startInventoryJobs } from './lib/inventory/jobs';
 // Old WordPress URLs → new canonical pages (permanent redirects keep their link equity).
 const LEGACY: Record<string, string> = {
   '/memberships': '/membership',
-  '/our-services': '/services',
-  '/quality-it-hardware-services-2': '/services/hardware-solutions',
-  '/cpu-desktop-and-laptop-repair-policy': '/terms-and-conditions',
-  '/it-annual-maintenance-contract-amc-terms-and-conditions': '/services/amc-services',
-  '/board-committee': '/about',
   '/shop': '/products',
   '/my-account': '/account',
   '/terms-conditions': '/terms-and-conditions',
@@ -30,6 +25,15 @@ const LEGACY: Record<string, string> = {
   '/product/enterprise-it-care': '/membership',
   '/product/premium-it-partner': '/membership',
 };
+
+// Old retired WordPress URLs that should be permanently dropped from search indexing (HTTP 410 Gone).
+const GONE_LEGACY = new Set([
+  '/our-services',
+  '/quality-it-hardware-services-2',
+  '/cpu-desktop-and-laptop-repair-policy',
+  '/it-annual-maintenance-contract-amc-terms-and-conditions',
+  '/board-committee',
+]);
 
 const PRIVATE = /^\/(admin|account|api|vendor)(\/|$)/;
 // Per-shopper pages: must never be stored by a shared cache or indexed.
@@ -51,6 +55,16 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     let clean = pathname.replace(/\/{2,}/g, '/');
     if (clean.length > 1 && clean.endsWith('/')) clean = clean.replace(/\/+$/, '');
     if (!PRIVATE.test(clean)) clean = clean.toLowerCase();
+    if (GONE_LEGACY.has(clean)) {
+      return new Response('410 Gone', {
+        status: 410,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
+    }
     const target = LEGACY[clean] ?? clean;
     if (target !== pathname) {
       return ctx.redirect(target + url.search, 301);
