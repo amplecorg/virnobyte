@@ -15,7 +15,7 @@ let src = isNew ? undefined : get<any>('SELECT * FROM inv_sources WHERE id = ?',
 if (!isNew && !src) return Astro.redirect('/admin/inventory/sources');
 const admin = Astro.locals.user!;
 const actor = `Admin: ${admin.name || admin.email}`;
-const origin = ['localhost', '127.0.0.1'].includes(Astro.url.hostname) ? Astro.url.origin : getPublicOrigin(Astro);
+const origin = String(process.env.PUBLIC_SITE_URL || Astro.site || 'https://virnobyte.com').replace(/\/+$/, '');
 
 const listedProductIds = () => all<{ product_id: number }>('SELECT product_id FROM inv_stock WHERE source_id = ?', sid).map((r) => r.product_id);
 

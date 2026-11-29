@@ -4,7 +4,6 @@ import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { t as renderScript } from "./script_BaVSnVKi.mjs";
 import { i as get, n as all, s as run } from "./db_Dv2AJkYK.mjs";
 import { _ as setStock, c as confirmSourceStock, h as removeStockRow, i as USABLE_SQL, x as syncProducts } from "./stock_BM8LGOBM.mjs";
-import { t as getPublicOrigin } from "./http_B1Mo43QL.mjs";
 import { a as setVendorPassword, c as validateVendorSlug, i as revokePortal, n as enablePortal, r as generateVendorSlug } from "./vendor_Bj0fXpNk.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
 import { t as $$Admin } from "./Admin_BCuRHg5q.mjs";
@@ -26,7 +25,7 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 	if (!isNew && !src) return Astro.redirect("/admin/inventory/sources");
 	const admin = Astro.locals.user;
 	const actor = `Admin: ${admin.name || admin.email}`;
-	const origin = ["localhost", "127.0.0.1"].includes(Astro.url.hostname) ? Astro.url.origin : getPublicOrigin(Astro);
+	const origin = String(process.env.PUBLIC_SITE_URL || Astro.site || "https://virnobyte.com").replace(/\/+$/, "");
 	const listedProductIds = () => all("SELECT product_id FROM inv_stock WHERE source_id = ?", sid).map((r) => r.product_id);
 	let flash = Astro.url.searchParams.get("created") ? "Vendor added with permanent Seller Hub link below — copy or send it to them on WhatsApp." : "";
 	let error = "";
