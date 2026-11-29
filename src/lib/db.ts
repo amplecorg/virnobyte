@@ -705,6 +705,24 @@ export function db(): any {
     // Dropship inventory (separate tables; see lib/inventory/schema.ts).
     try {
       d.exec(INVENTORY_SCHEMA);
+      const srcCols = (d.prepare('PRAGMA table_info(inv_sources)').all() as { name: string }[]).map((c) => c.name);
+      if (!srcCols.includes('slug')) {
+        d.exec("ALTER TABLE inv_sources ADD COLUMN slug TEXT NOT NULL DEFAULT ''");
+      }
+      d.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_sources_slug ON inv_sources(slug) WHERE slug != ''");
+      const missingSlug = d.prepare("SELECT id, name FROM inv_sources WHERE kind = 'vendor' AND slug = ''").all() as { id: number; name: string }[];
+      for (const v of missingSlug) {
+        const base = (v.name || 'vendor').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'vendor';
+        let n = 1;
+        while (n < 1000) {
+          const cand = `${base}${String(n).padStart(2, '0')}`;
+          if (!d.prepare('SELECT 1 FROM inv_sources WHERE slug = ?').get(cand)) {
+            d.prepare('UPDATE inv_sources SET slug = ? WHERE id = ?').run(cand, v.id);
+            break;
+          }
+          n++;
+        }
+      }
     } catch (migErr) {
       console.warn('[Virnobyte DB] Migration error for inventory tables:', migErr);
     }

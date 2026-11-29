@@ -6,11 +6,21 @@ import { page } from '@/lib/data';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { breadcrumbs, localBusiness } from '@/lib/schema';
 import { formatDate, markdown } from '@/lib/format';
+import { isSecure } from '@/lib/commerce/http';
+import { signInVendorBySlug } from '@/lib/inventory/vendor';
 
 // Admin-editable static pages. Only these slugs are routed here.
 const ALLOWED = ['privacy-policy', 'terms-and-conditions', 'company-profile'] as const;
 const slug = Astro.params.page!;
-if (!ALLOWED.includes(slug as any)) return Astro.rewrite('/404');
+if (!ALLOWED.includes(slug as any)) {
+  const vendor = signInVendorBySlug(Astro.cookies, slug, isSecure(Astro));
+  if (vendor) {
+    Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    Astro.response.headers.set('Cache-Control', 'private, no-store');
+    return Astro.redirect('/vendor', 303);
+  }
+  return Astro.rewrite('/404');
+}
 const p = page(slug);
 if (!p) return Astro.rewrite('/404');
 

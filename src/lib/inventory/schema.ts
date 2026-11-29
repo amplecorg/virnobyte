@@ -12,6 +12,7 @@ export const INVENTORY_SCHEMA = `
 CREATE TABLE IF NOT EXISTS inv_sources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL DEFAULT 'vendor' CHECK (kind IN ('own','vendor')),
+  slug TEXT NOT NULL DEFAULT '',
   name TEXT NOT NULL,
   contact_name TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL DEFAULT '',
