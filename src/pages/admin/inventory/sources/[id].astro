@@ -6,7 +6,9 @@ import { all, get, run } from '@/lib/db';
 import { num } from '@/lib/format';
 import { ago, when } from '@/lib/inventory/format';
 import { USABLE_SQL, confirmSourceStock, setStock, removeStockRow, syncProducts } from '@/lib/inventory/stock';
-import { enablePortal, generateVendorSlug, revokePortal, setVendorPassword, validateVendorSlug } from '@/lib/inventory/vendor';
+import { enablePortal, generateVendorSlug, reviewSeller, revokePortal, setVendorPassword, validateVendorSlug } from '@/lib/inventory/vendor';
+import { mailApplicationDecision } from '@/lib/inventory/marketplace-mail';
+import { inr, payoutSummary } from '@/lib/inventory/invoices';
 import { getPublicOrigin } from '@/lib/commerce/http';
 
 const isNew = Astro.params.id === 'new';
@@ -57,10 +59,33 @@ if (Astro.request.method === 'POST') {
         }
         run(`UPDATE inv_sources SET ${cols.split(', ').map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...vals, sid);
         if (portalPw) setVendorPassword(sid, portalPw);
+        // Switching on a pending applicant by hand counts as approving them.
+        if (!own && f.get('active') === 'on' && src?.status === 'pending') run("UPDATE inv_sources SET status = 'approved' WHERE id = ?", sid);
         // Switching a vendor on/off or changing its freshness rule changes what can be sold
         // (re-sync without marking its stock as freshly confirmed).
         syncProducts(listedProductIds());
         flash = 'Saved.';
+        break;
+      }
+      case 'approve':
+      case 'reject': {
+        const approve = str('_action') === 'approve';
+        const note = str('review_note');
+        if (!approve && !note) throw new Error('Add a short reason so the applicant knows what to fix.');
+        reviewSeller(sid, approve, note);
+        syncProducts(listedProductIds());
+        mailApplicationDecision({ name: src.name, email: src.email, slug: src.slug }, approve, note);
+        flash = approve ? 'Seller approved and switched on. They have been emailed their login link.' : 'Application rejected. The applicant has been emailed.';
+        break;
+      }
+      case 'kyc': {
+        const up = (k: string) => str(k).toUpperCase().replace(/\s/g, '');
+        run(
+          'UPDATE inv_sources SET legal_name = ?, gstin = ?, pan = ?, address = ?, state = ?, pincode = ?, bank_name = ?, bank_account = ?, bank_ifsc = ?, upi_id = ? WHERE id = ?',
+          str('legal_name'), up('gstin'), up('pan'), str('address'), str('state'), str('pincode').replace(/\D/g, '').slice(0, 6),
+          str('bank_name'), str('bank_account').replace(/\s/g, ''), up('bank_ifsc'), str('upi_id'), sid,
+        );
+        flash = 'Business, tax and payout details saved.';
         break;
       }
       case 'set_password': {
@@ -78,7 +103,17 @@ if (Astro.request.method === 'POST') {
         flash = 'Seller Hub access paused. The vendor cannot sign in until re-enabled.';
         break;
       case 'save_stock': {
-        const current = all<{ product_id: number; qty: number; sku: string }>('SELECT product_id, qty, sku FROM inv_stock WHERE source_id = ?', sid);
+        const current = all<{ product_id: number; qty: number; sku: string; price: number | null }>('SELECT product_id, qty, sku, price FROM inv_stock WHERE source_id = ?', sid);
+        let priced = 0;
+        for (const c of current) {
+          if (!f.has(`price_${c.product_id}`)) continue;
+          const raw = str(`price_${c.product_id}`).replace(/[,\s₹]/g, '');
+          const price = raw === '' ? null : Math.max(0, Math.round(Number(raw) || 0));
+          if (price !== c.price) {
+            run('UPDATE inv_stock SET price = ? WHERE source_id = ? AND product_id = ?', price, sid, c.product_id);
+            priced++;
+          }
+        }
         const changed = current
           .map((c) => {
             const raw = f.get(`qty_${c.product_id}`);
@@ -90,7 +125,7 @@ if (Astro.request.method === 'POST') {
           .filter((x): x is { productId: number; qty: number; sku: string } => !!x);
         if (changed.length) setStock(sid, changed, 'SET', actor, str('note'));
         else confirmSourceStock(sid);
-        flash = changed.length ? `${changed.length} product${changed.length === 1 ? '' : 's'} updated.` : 'Nothing changed — stock marked as checked.';
+        flash = changed.length || priced ? `${changed.length + priced} change${changed.length + priced === 1 ? '' : 's'} saved.` : 'Nothing changed — stock marked as checked.';
         break;
       }
       case 'confirm':
@@ -145,6 +180,9 @@ const listed = new Set(stock.map((r) => r.product_id));
 const addable = isNew ? [] : all<{ id: number; name: string }>('SELECT id, name FROM products ORDER BY name').filter((p) => !listed.has(p.id));
 const openLines = isNew ? 0 : get<{ n: number }>("SELECT COUNT(*) AS n FROM inv_allocations WHERE source_id = ? AND status IN ('ASSIGNED','ACCEPTED')", sid)!.n;
 const title = isNew ? 'Add vendor' : s.name;
+const appStatus: string = own || isNew ? 'approved' : s.status || 'approved';
+const payouts = !isNew && !own ? payoutSummary(sid) : null;
+const pendingListings = !isNew && !own ? get<{ n: number }>("SELECT COUNT(*) AS n FROM inv_listing_requests WHERE source_id = ? AND status = 'PENDING'", sid)!.n : 0;
 
 // One-click sending of the permanent link: WhatsApp (wa.me) to the vendor's phone, or an email draft.
 const invite = portalLink
@@ -184,6 +222,35 @@ const mailUrl = invite && s.email ? `mailto:${s.email}?subject=${encodeURICompon
 
     {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
     {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
+    {
+      appStatus !== 'approved' && (
+        <section class="panel" style={appStatus === 'pending' ? 'border-color:#fcd34d;background:#fffbeb' : 'border-color:#fca5a5;background:#fef2f2'}>
+          <h2 style="margin-bottom:6px">{appStatus === 'pending' ? 'Seller application — waiting for your review' : 'Application rejected'}</h2>
+          <p class="small" style="margin-bottom:10px">
+            Applied {when(s.applied_at)} · {s.legal_name || s.name} · {s.gstin ? `GSTIN ${s.gstin}` : `PAN ${s.pan || '—'}`} · {[s.address, s.city, s.state, s.pincode].filter(Boolean).join(', ')}
+            {s.review_note && <><br />Note: {s.review_note}</>}
+          </p>
+          <p class="small muted" style="margin-bottom:12px">Check the GSTIN/PAN on the GST portal and call the contact before approving. Approving switches the seller on and emails their login link.</p>
+          <form method="post" class="inline-form">
+            <div class="field">
+              <label for="rv-note">Note to the applicant (required to reject)</label>
+              <input id="rv-note" name="review_note" placeholder="e.g. GSTIN does not match the business name" />
+            </div>
+            <button class="btn" type="submit" name="_action" value="approve">Approve seller</button>
+            <button class="btn btn--ghost" type="submit" name="_action" value="reject">Reject</button>
+          </form>
+        </section>
+      )
+    }
+    {
+      !isNew && !own && (pendingListings > 0 || (payouts && payouts.count > 0)) && (
+        <p class="small" style="margin:0 0 14px">
+          {pendingListings > 0 && <a href="/admin/inventory/listings">{pendingListings} new product listing{pendingListings === 1 ? '' : 's'} to review</a>}
+          {pendingListings > 0 && payouts?.count ? ' · ' : ''}
+          {payouts?.count ? <a href={`/admin/inventory/invoices?source=${sid}`}>{payouts.count} supply invoice{payouts.count === 1 ? '' : 's'} · {inr(payouts.unpaid)} unpaid</a> : null}
+        </p>
+      )
+    }
     {
       portalLink && (
         <section class="panel" style="border-color:#9fd8bf">
@@ -278,7 +345,27 @@ const mailUrl = invite && s.email ? `mailto:${s.email}?subject=${encodeURICompon
                 </div>
               </section>
             )}
-
+            {!own && (
+              <section class="panel">
+                <h2 style="margin-bottom:8px">Business, tax &amp; payout</h2>
+                <form method="post">
+                  <input type="hidden" name="_action" value="kyc" />
+                  <div class="form-grid">
+                    <Field class="half" label="Legal name" name="legal_name" value={s.legal_name} />
+                    <Field class="half" label="GSTIN" name="gstin" value={s.gstin} />
+                    <Field class="half" label="PAN" name="pan" value={s.pan} />
+                    <Field class="half" label="State (for CGST/SGST vs IGST)" name="state" value={s.state} />
+                    <Field label="Pickup address" name="address" value={s.address} />
+                    <Field class="half" label="Pincode" name="pincode" value={s.pincode} />
+                    <Field class="half" label="Bank / account holder" name="bank_name" value={s.bank_name} />
+                    <Field class="half" label="Account number" name="bank_account" value={s.bank_account} />
+                    <Field class="half" label="IFSC" name="bank_ifsc" value={s.bank_ifsc} />
+                    <Field class="half" label="UPI ID" name="upi_id" value={s.upi_id} />
+                  </div>
+                  <button class="btn btn--sm" type="submit" style="margin-top:12px">Save</button>
+                </form>
+              </section>
+            )}
           </div>
         )
       }
@@ -303,6 +390,7 @@ const mailUrl = invite && s.email ? `mailto:${s.email}?subject=${encodeURICompon
                     <tr>
                       <th scope="col">Product</th>
                       <th scope="col">Vendor SKU / code</th>
+                      <th scope="col" class="num" title="Vendor's price per unit, GST-inclusive — used on their supply invoices">Supply price ₹</th>
                       <th scope="col" class="num">On hand</th>
                       <th scope="col" class="num">Reserved</th>
                       <th scope="col">Updated</th>
@@ -317,6 +405,7 @@ const mailUrl = invite && s.email ? `mailto:${s.email}?subject=${encodeURICompon
                           <div class="small muted">{r.slug}{!r.tracked && ' · not tracked'}{!r.published && ' · hidden'}</div>
                         </td>
                         <td><input class="sku-in" name={`sku_${r.product_id}`} value={r.sku} aria-label={`SKU for ${r.name}`} /></td>
+                        <td class="num"><input class="qty-in" type="number" min="0" step="1" name={`price_${r.product_id}`} value={r.price ?? ''} placeholder="—" aria-label={`Supply price for ${r.name}`} /></td>
                         <td class="num"><input class="qty-in" type="number" min="0" step="1" name={`qty_${r.product_id}`} value={r.qty} aria-label={`Units of ${r.name}`} /></td>
                         <td class="num">{r.reserved || ''}</td>
                         <td class="small">{when(r.updated_at)}</td>

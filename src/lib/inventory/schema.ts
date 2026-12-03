@@ -91,3 +91,77 @@ INSERT INTO inv_sources (kind, name, priority, update_method, stale_hours)
 SELECT 'own', 'Virnobyte (own stock)', 0, 'manual', 0
 WHERE NOT EXISTS (SELECT 1 FROM inv_sources WHERE kind = 'own');
 `;
+
+/**
+ * Marketplace extension (additive; run after INVENTORY_SCHEMA and the inv_sources column migrations).
+ *
+ * - inv_listing_requests        New products a vendor asks to sell; an admin approves them into `products`.
+ * - inv_vendor_invoices         One supply invoice per vendor × order, issued when that vendor's lines are delivered.
+ * - inv_vendor_invoice_counters Running invoice number per vendor and financial year.
+ */
+export const MARKETPLACE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS inv_listing_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id INTEGER NOT NULL REFERENCES inv_sources(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  brand TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  specs TEXT NOT NULL DEFAULT '',
+  mrp INTEGER,
+  price INTEGER,
+  supply_price INTEGER,
+  hsn TEXT NOT NULL DEFAULT '',
+  gst_rate INTEGER NOT NULL DEFAULT 0,
+  condition TEXT NOT NULL DEFAULT 'New',
+  warranty TEXT NOT NULL DEFAULT '',
+  images TEXT NOT NULL DEFAULT '[]',
+  qty INTEGER NOT NULL DEFAULT 0,
+  sku TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  review_note TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_inv_listreq_source ON inv_listing_requests(source_id, id);
+CREATE INDEX IF NOT EXISTS idx_inv_listreq_status ON inv_listing_requests(status);
+
+CREATE TABLE IF NOT EXISTS inv_vendor_invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_no TEXT NOT NULL UNIQUE,
+  invoice_date TEXT NOT NULL DEFAULT (date('now', 'localtime')),
+  source_id INTEGER NOT NULL REFERENCES inv_sources(id),
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  order_ref TEXT NOT NULL,
+  lines TEXT NOT NULL DEFAULT '[]',
+  intra_state INTEGER NOT NULL DEFAULT 1,
+  taxable REAL NOT NULL DEFAULT 0,
+  cgst REAL NOT NULL DEFAULT 0,
+  sgst REAL NOT NULL DEFAULT 0,
+  igst REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL DEFAULT 0,
+  price_missing INTEGER NOT NULL DEFAULT 0,
+  seller TEXT NOT NULL DEFAULT '{}',
+  buyer TEXT NOT NULL DEFAULT '{}',
+  ship_to TEXT NOT NULL DEFAULT '{}',
+  courier TEXT NOT NULL DEFAULT '',
+  tracking_no TEXT NOT NULL DEFAULT '',
+  shipped_at TEXT,
+  delivered_at TEXT,
+  payout_status TEXT NOT NULL DEFAULT 'UNPAID' CHECK (payout_status IN ('UNPAID','PAID')),
+  paid_at TEXT,
+  payout_ref TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (source_id, order_id)
+);
+CREATE INDEX IF NOT EXISTS idx_inv_vinv_source ON inv_vendor_invoices(source_id, id);
+
+CREATE TABLE IF NOT EXISTS inv_vendor_invoice_counters (
+  source_id INTEGER NOT NULL,
+  fy TEXT NOT NULL,
+  last INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (source_id, fy)
+);
+`;

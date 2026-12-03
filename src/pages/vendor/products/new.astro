@@ -1,0 +1,109 @@
+---
+import Vendor from '@/layouts/Vendor.astro';
+import Field from '@/components/Field.astro';
+import { saveUpload } from '@/lib/admin/forms';
+import { catalogCategories, listingRequest, sellerCounts, submitListing } from '@/lib/inventory/seller';
+import { vendorFromCookies } from '@/lib/inventory/vendor';
+import { mailListingSubmitted } from '@/lib/inventory/marketplace-mail';
+
+/** Seller Hub → New listing: a product that is not in the catalogue yet, sent to Virnobyte for review. */
+const vendor = vendorFromCookies(Astro.cookies);
+const editId = Number(Astro.url.searchParams.get('edit')) || 0;
+const editing = vendor && editId ? listingRequest(editId, vendor.id) : undefined;
+if (editing?.status === 'APPROVED') return Astro.redirect('/vendor/products', 303);
+
+let error = '';
+let v: Record<string, any> = editing ? { ...editing } : { condition: 'New', gst_rate: 18, qty: 1 };
+let images: string[] = editing?.images ?? [];
+
+if (vendor && Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  v = Object.fromEntries([...f.entries()].filter(([, x]) => typeof x === 'string'));
+  try {
+    images = (JSON.parse(String(f.get('keep_images') ?? '[]')) as string[]).filter((u) => typeof u === 'string' && u.startsWith('/uploads/'));
+  } catch {
+    images = [];
+  }
+  try {
+    const files = f.getAll('photos').filter((x): x is File => x instanceof File && x.size > 0);
+    if (images.length + files.length > 6) throw new Error('Add up to 6 photos.');
+    for (const file of files) images.push(await saveUpload(file, String(v.name || 'vendor-product')));
+    const id = submitListing(vendor, v, images, editing ? editing.id : 0);
+    mailListingSubmitted(vendor.name, String(v.name), id);
+    return Astro.redirect('/vendor/products?submitted=1', 303);
+  } catch (e: any) {
+    error = e.message;
+  }
+}
+
+const categories = vendor ? catalogCategories() : [];
+const counts = vendor ? sellerCounts(vendor.id) : null;
+---
+
+<Vendor title={editing ? 'Edit listing' : 'New listing'} vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
+  <div class="sh-head">
+    <div>
+      <a class="small" href="/vendor/products">← Listings</a>
+      <h1>{editing ? 'Edit listing' : 'Create a new listing'}</h1>
+      <p>Give clear, honest details and real photos. Virnobyte sets the final store price; your price is what we pay you per unit.</p>
+    </div>
+  </div>
+
+  {editing?.status === 'REJECTED' && editing.review_note && <p class="alert alert--error" style="margin-bottom:14px">Reviewer note: {editing.review_note}</p>}
+  {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
+
+  <form method="post" enctype="multipart/form-data" class="sh-card">
+    <h2>Product</h2>
+    <div class="form-grid">
+      <Field label="Product name" name="name" required value={v.name} placeholder="e.g. Lenovo ThinkPad E14 Gen 5, i5-1335U, 16GB, 512GB SSD" hint="Brand, model and key spec" />
+      <Field class="half" label="Category" name="category" type="select" required value={v.category} options={[{ value: '', label: 'Choose…' }, ...categories]} />
+      <Field class="half" label="Brand" name="brand" value={v.brand} />
+      <Field class="half" label="Condition" name="condition" type="select" value={v.condition} options={['New', 'Refurbished', 'Open box', 'Used']} />
+      <Field class="half" label="Warranty" name="warranty" value={v.warranty} placeholder="e.g. 1 year manufacturer warranty" />
+      <Field label="Short description" name="summary" type="textarea" rows={2} value={v.summary} hint="One or two lines customers see first" />
+      <Field label="Specifications" name="specs" type="textarea" rows={5} value={v.specs} hint="One spec per line, e.g. RAM: 16 GB DDR4" />
+    </div>
+
+    <h2 style="margin-top:18px">Photos</h2>
+    {
+      images.length > 0 && (
+        <div class="btn-row" style="margin-bottom:10px">
+          {images.map((u) => (
+            <label style="display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px">
+              <img class="sh-thumb" src={u} alt="" style="width:72px;height:72px" />
+              <span><input type="checkbox" data-keep value={u} checked /> keep</span>
+            </label>
+          ))}
+        </div>
+      )
+    }
+    <input type="hidden" name="keep_images" id="keep_images" value={JSON.stringify(images)} />
+    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple />
+    <p class="small muted" style="margin-top:6px">Up to 6 photos, JPG/PNG/WebP. Plain background, the real product, no watermarks.</p>
+
+    <h2 style="margin-top:18px">Price, tax &amp; stock</h2>
+    <div class="form-grid">
+      <Field class="half" label="Your price per unit (₹, incl. GST)" name="supply_price" type="number" min={1} step={1} required value={v.supply_price} hint="What Virnobyte pays you. Shown on your supply invoice." />
+      <Field class="half" label="Suggested selling price (₹)" name="price" type="number" min={1} step={1} value={v.price} hint="Optional — Virnobyte decides the final price" />
+      <Field class="half" label="MRP (₹)" name="mrp" type="number" min={1} step={1} value={v.mrp} />
+      <Field class="half" label="GST rate" name="gst_rate" type="select" value={String(v.gst_rate ?? 18)} options={['0', '5', '12', '18', '28'].map((r) => ({ value: r, label: `${r}%` }))} />
+      <Field class="half" label="HSN code" name="hsn" value={v.hsn} placeholder="e.g. 8471" inputmode="numeric" />
+      <Field class="half" label="Units available" name="qty" type="number" min={0} step={1} required value={v.qty} />
+      <Field class="half" label="Your SKU" name="sku" value={v.sku} />
+    </div>
+
+    <div class="btn-row" style="margin-top:18px">
+      <button class="btn sh-primary" type="submit">{editing ? 'Resubmit for review' : 'Submit for review'}</button>
+      <a class="btn btn--ghost" href="/vendor/products">Cancel</a>
+    </div>
+  </form>
+</Vendor>
+
+<script>
+  const keep = document.getElementById('keep_images') as HTMLInputElement | null;
+  const sync = () => {
+    if (!keep) return;
+    keep.value = JSON.stringify([...document.querySelectorAll<HTMLInputElement>('input[data-keep]')].filter((c) => c.checked).map((c) => c.value));
+  };
+  document.querySelectorAll('input[data-keep]').forEach((c) => c.addEventListener('change', sync));
+</script>

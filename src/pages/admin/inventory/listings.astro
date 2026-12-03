@@ -1,0 +1,170 @@
+---
+import Admin from '@/layouts/Admin.astro';
+import InventoryNav from '@/components/admin/InventoryNav.astro';
+import Field from '@/components/Field.astro';
+import { get } from '@/lib/db';
+import { when } from '@/lib/inventory/format';
+import { catalogCategories, listingRequest, listingRequests } from '@/lib/inventory/seller';
+import { approveListing, rejectListing } from '@/lib/inventory/listings-admin';
+import { mailListingDecision } from '@/lib/inventory/marketplace-mail';
+
+/** Admin → Inventory → Listings: review products vendors want to sell before they go live. */
+const admin = Astro.locals.user!;
+const actor = `Admin: ${admin.name || admin.email}`;
+const sp = Astro.url.searchParams;
+const status = ['PENDING', 'APPROVED', 'REJECTED'].includes(sp.get('status') ?? '') ? sp.get('status')! : 'PENDING';
+const openId = Number(sp.get('id')) || 0;
+
+let flash = '';
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const str = (k: string) => String(f.get(k) ?? '').trim();
+  const num = (k: string) => (str(k) === '' ? null : Math.round(Number(str(k).replace(/[,\s₹]/g, ''))));
+  const id = Number(str('id'));
+  const req = listingRequest(id);
+  const vendor = req ? get<{ name: string; email: string }>('SELECT name, email FROM inv_sources WHERE id = ?', req.source_id) : undefined;
+  try {
+    if (str('_action') === 'approve') {
+      const res = approveListing(
+        id,
+        {
+          name: str('name'),
+          slug: str('slug'),
+          category: str('category'),
+          summary: str('summary'),
+          price: num('price') ?? 0,
+          mrp: num('mrp'),
+          hsn: str('hsn'),
+          gst_rate: num('gst_rate') ?? 0,
+          warranty: str('warranty'),
+        },
+        actor,
+      );
+      if (vendor) mailListingDecision(vendor.email, str('name') || req!.name, true, '', res.slug);
+      flash = `Approved — the product is live and in ${vendor?.name ?? 'the vendor'}'s inventory.`;
+    } else if (str('_action') === 'reject') {
+      rejectListing(id, str('review_note'), actor);
+      if (vendor) mailListingDecision(vendor.email, req!.name, false, str('review_note'));
+      flash = 'Rejected. The vendor has been told what to fix.';
+    }
+  } catch (e: any) {
+    error = e.message;
+  }
+}
+
+const rows = listingRequests(null, status);
+const open = openId ? listingRequest(openId) : rows.find((r) => r.status === 'PENDING');
+const openVendor = open ? get<any>('SELECT id, name, gstin, city FROM inv_sources WHERE id = ?', open.source_id) : undefined;
+const categories = catalogCategories();
+const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('en-IN')}`);
+const pendingCount = get<{ n: number }>("SELECT COUNT(*) AS n FROM inv_listing_requests WHERE status = 'PENDING'")?.n ?? 0;
+---
+
+<Admin title="Vendor listings" active="vendors">
+  <div class="inv">
+    <div class="page-head">
+      <div>
+        <h1>Vendor listings</h1>
+        <p>New products vendors want to sell. Approving publishes the product at the price you set and adds it to that vendor's stock.</p>
+      </div>
+    </div>
+    <InventoryNav active="listings" />
+
+    {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
+    {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
+
+    <nav class="tabs" aria-label="Status" style="margin-bottom:14px">
+      {[['PENDING', `To review (${pendingCount})`], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']].map(([k, l]) => (
+        <a href={`/admin/inventory/listings?status=${k}`} aria-current={k === status ? 'true' : undefined}>{l}</a>
+      ))}
+    </nav>
+
+    {
+      open && openVendor && (
+        <section class="panel" style="border-color:#93c5fd">
+          <div class="panel-head">
+            <h2>{open.name}</h2>
+            <span class="small muted">
+              from <a href={`/admin/inventory/sources/${openVendor.id}`}>{openVendor.name}</a> · {openVendor.city} · {openVendor.gstin || 'no GSTIN'} · {when(open.created_at)}
+            </span>
+          </div>
+          <div class="btn-row" style="margin:10px 0">
+            {open.images.map((u) => (
+              <a href={u} target="_blank" rel="noopener"><img src={u} alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" /></a>
+            ))}
+          </div>
+          <p class="small">
+            Brand {open.brand || '—'} · {open.condition} · Vendor price <b>{inr(open.supply_price)}</b> · Suggested {inr(open.price)} · MRP {inr(open.mrp)} · GST {open.gst_rate}% · HSN {open.hsn || '—'} · {open.qty} units · SKU {open.sku || '—'}
+          </p>
+          {open.specs && <pre class="small" style="white-space:pre-wrap;background:#f8fafc;padding:10px;border-radius:8px;margin:8px 0">{open.specs}</pre>}
+
+          {
+            open.status === 'PENDING' ? (
+              <>
+                <form method="post">
+                  <input type="hidden" name="_action" value="approve" />
+                  <input type="hidden" name="id" value={open.id} />
+                  <div class="form-grid">
+                    <Field label="Product name on the store" name="name" required value={open.name} />
+                    <Field class="half" label="URL slug (blank = from name)" name="slug" value="" />
+                    <Field class="half" label="Category" name="category" type="select" value={open.category} options={categories.includes(open.category) ? categories : [open.category, ...categories]} />
+                    <Field class="half" label="Selling price ₹ (customer pays)" name="price" type="number" min={1} step={1} required value={open.price ?? ''} hint={`Vendor price ${inr(open.supply_price)} — keep your margin above it`} />
+                    <Field class="half" label="MRP ₹" name="mrp" type="number" min={1} step={1} value={open.mrp ?? ''} />
+                    <Field class="half" label="GST %" name="gst_rate" type="number" min={0} max={28} value={open.gst_rate} />
+                    <Field class="half" label="HSN" name="hsn" value={open.hsn} />
+                    <Field class="half" label="Warranty" name="warranty" value={open.warranty} />
+                    <Field label="Summary shown on the store" name="summary" type="textarea" rows={5} value={[open.summary, open.specs].filter(Boolean).join('\n\n')} />
+                  </div>
+                  <button class="btn" type="submit" style="margin-top:12px">Approve &amp; publish</button>
+                </form>
+                <form method="post" class="inline-form" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+                  <input type="hidden" name="_action" value="reject" />
+                  <input type="hidden" name="id" value={open.id} />
+                  <div class="field">
+                    <label for="rj">Reason (sent to the vendor)</label>
+                    <input id="rj" name="review_note" required placeholder="e.g. Photos are blurry; add the exact model number" />
+                  </div>
+                  <button class="btn btn--ghost" type="submit">Reject</button>
+                </form>
+              </>
+            ) : (
+              <p class="small">
+                {open.status === 'APPROVED' ? <>Approved {when(open.reviewed_at)} → <a href={`/admin/inventory/products/${open.product_id}`}>product #{open.product_id}</a></> : <>Rejected {when(open.reviewed_at)}: {open.review_note}</>}
+              </p>
+            )
+          }
+        </section>
+      )
+    }
+
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th scope="col">Product</th>
+            <th scope="col">Vendor</th>
+            <th scope="col" class="num">Vendor price</th>
+            <th scope="col" class="num">Units</th>
+            <th scope="col">Submitted</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length ? (
+            rows.map((r) => (
+              <tr>
+                <td><a class="row-link" href={`/admin/inventory/listings?status=${status}&id=${r.id}`}>{r.name}</a><div class="small muted">{r.category}</div></td>
+                <td>{r.vendor_name}</td>
+                <td class="num">{inr(r.supply_price)}</td>
+                <td class="num">{r.qty}</td>
+                <td class="small">{when(r.created_at)}</td>
+              </tr>
+            ))
+          ) : (
+            <tr><td colspan="5" class="muted">Nothing here.</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</Admin>

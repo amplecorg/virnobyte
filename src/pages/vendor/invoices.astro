@@ -1,0 +1,80 @@
+---
+import Vendor from '@/layouts/Vendor.astro';
+import SupplyInvoice from '@/components/vendor/SupplyInvoice.astro';
+import { inr, payoutSummary, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
+import { sellerCounts } from '@/lib/inventory/seller';
+import { when } from '@/lib/inventory/format';
+import { vendorFromCookies } from '@/lib/inventory/vendor';
+
+/** Seller Hub → Invoices & payouts: one supply invoice per delivered order, kept permanently. */
+const vendor = vendorFromCookies(Astro.cookies);
+const sp = Astro.url.searchParams;
+const id = Number(sp.get('id')) || 0;
+const status = sp.get('status') ?? '';
+const q = sp.get('q')?.trim() ?? '';
+const one = vendor && id ? vendorInvoice(id, vendor.id) : undefined;
+const rows = vendor && !id ? vendorInvoices(vendor.id, { status, q }) : [];
+const sum = vendor ? payoutSummary(vendor.id) : null;
+const counts = vendor ? sellerCounts(vendor.id) : null;
+---
+
+<Vendor title={one ? `Invoice ${one.invoice_no}` : 'Invoices & payouts'} vendorName={vendor?.name} active="invoices" toShip={counts?.toShip}>
+  {
+    id ? (
+      one ? (
+        <>
+          <p class="no-print" style="margin-bottom:12px"><a class="small" href="/vendor/invoices">← All invoices</a></p>
+          <SupplyInvoice inv={one} />
+        </>
+      ) : (
+        <section class="sh-card sh-empty"><b>Invoice not found</b><a href="/vendor/invoices">Back to invoices</a></section>
+      )
+    ) : (
+      <>
+        <div class="sh-head">
+          <div>
+            <h1>Invoices &amp; payouts</h1>
+            <p>An invoice is created automatically for every order you deliver, at your price. Virnobyte pays out against these invoices.</p>
+          </div>
+        </div>
+        <div class="sh-metrics">
+          <a class="sh-metric" href="/vendor/invoices?status=UNPAID"><span>Payout pending</span><b>{inr(sum?.unpaid ?? 0)}</b><small>Unpaid invoices →</small></a>
+          <a class="sh-metric" href="/vendor/invoices?status=PAID"><span>Paid to you</span><b>{inr(sum?.paid ?? 0)}</b><small>Paid invoices →</small></a>
+          <a class="sh-metric" href="/vendor/invoices"><span>Invoices</span><b>{sum?.count ?? 0}</b><small>All time</small></a>
+        </div>
+        <form method="get" class="sh-tools">
+          <select name="status" aria-label="Payout status">
+            <option value="">All</option>
+            <option value="UNPAID" selected={status === 'UNPAID'}>Payout pending</option>
+            <option value="PAID" selected={status === 'PAID'}>Paid</option>
+          </select>
+          <input type="search" name="q" value={q} placeholder="Invoice or order number" aria-label="Search invoices" />
+          <button class="btn btn--sm btn--ghost" type="submit">Search</button>
+        </form>
+        {rows.length ? (
+          <section class="sh-card" style="padding:0;overflow:hidden">
+            <table class="sh-inv">
+              <thead>
+                <tr><th>Invoice</th><th>Order</th><th>Delivered</th><th class="num">Items</th><th class="num">Amount</th><th>Payout</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr>
+                    <td><a href={`/vendor/invoices?id=${r.id}`}><b>{r.invoice_no}</b></a>{r.price_missing ? <div class="small" style="color:#b91c1c">Price missing — set your price and contact Virnobyte</div> : null}</td>
+                    <td>{r.order_ref}</td>
+                    <td class="small">{when(r.delivered_at)}</td>
+                    <td class="num">{r.lines.reduce((a, l) => a + l.qty, 0)}</td>
+                    <td class="num">{inr(r.total)}</td>
+                    <td><span class:list={['sh-status', r.payout_status === 'PAID' ? 'active' : 'low']}>{r.payout_status === 'PAID' ? 'Paid' : 'Pending'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ) : (
+          <section class="sh-card sh-empty"><b>No invoices yet</b>When you mark an order as delivered, its invoice appears here.</section>
+        )}
+      </>
+    )
+  }
+</Vendor>

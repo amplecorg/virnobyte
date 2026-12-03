@@ -1,0 +1,130 @@
+---
+import Admin from '@/layouts/Admin.astro';
+import InventoryNav from '@/components/admin/InventoryNav.astro';
+import SupplyInvoice from '@/components/vendor/SupplyInvoice.astro';
+import { all } from '@/lib/db';
+import { when } from '@/lib/inventory/format';
+import { inr, setPayout, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
+
+/** Admin → Inventory → Vendor invoices: supply invoices issued on delivery, and payouts to vendors. */
+const sp = Astro.url.searchParams;
+const id = Number(sp.get('id')) || 0;
+const source = Number(sp.get('source')) || 0;
+const status = sp.get('status') ?? 'UNPAID';
+const q = sp.get('q')?.trim() ?? '';
+
+let flash = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const ids = f.getAll('ids').map(Number).filter(Boolean);
+  const paid = f.get('_action') === 'paid';
+  for (const i of ids) setPayout(i, paid, String(f.get('payout_ref') ?? ''));
+  if (ids.length) flash = `${ids.length} invoice${ids.length === 1 ? '' : 's'} marked as ${paid ? 'paid' : 'unpaid'}.`;
+}
+
+const one = id ? vendorInvoice(id) : undefined;
+const rows = id ? [] : vendorInvoices(source || null, { status: status === 'ALL' ? '' : status, q });
+const vendors = all<{ id: number; name: string }>("SELECT id, name FROM inv_sources WHERE kind = 'vendor' ORDER BY name");
+const total = rows.reduce((a, r) => a + r.total, 0);
+---
+
+<Admin title="Vendor invoices" active="vendors">
+  <div class="inv">
+    <div class="page-head">
+      <div>
+        <h1>Vendor invoices</h1>
+        <p>Every delivered vendor order creates a supply invoice at the vendor's price. Invoices are permanent; mark them paid when you settle.</p>
+      </div>
+    </div>
+    <InventoryNav active="invoices" />
+    {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
+
+    {
+      id ? (
+        one ? (
+          <>
+            <p class="no-print" style="margin-bottom:12px"><a href="/admin/inventory/invoices">← All vendor invoices</a></p>
+            <SupplyInvoice inv={one} />
+          </>
+        ) : (
+          <p class="muted">Invoice not found.</p>
+        )
+      ) : (
+        <>
+          <form method="get" class="inline-form" style="margin-bottom:12px">
+            <div class="field">
+              <label for="src">Vendor</label>
+              <select id="src" name="source">
+                <option value="">All vendors</option>
+                {vendors.map((v) => <option value={v.id} selected={v.id === source}>{v.name}</option>)}
+              </select>
+            </div>
+            <div class="field">
+              <label for="st">Payout</label>
+              <select id="st" name="status">
+                <option value="UNPAID" selected={status === 'UNPAID'}>Unpaid</option>
+                <option value="PAID" selected={status === 'PAID'}>Paid</option>
+                <option value="ALL" selected={status === 'ALL'}>All</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="iq">Invoice / order</label>
+              <input id="iq" name="q" value={q} />
+            </div>
+            <button class="btn btn--ghost" type="submit">Filter</button>
+          </form>
+
+          <form method="post">
+            <div class="table-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col"><span class="sr-only">Select</span></th>
+                    <th scope="col">Invoice</th>
+                    <th scope="col">Vendor</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Delivered</th>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col">Payout</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length ? (
+                    rows.map((r) => (
+                      <tr>
+                        <td><input type="checkbox" name="ids" value={r.id} aria-label={`Select ${r.invoice_no}`} /></td>
+                        <td><a class="row-link" href={`/admin/inventory/invoices?id=${r.id}`}>{r.invoice_no}</a>{r.price_missing ? <div class="small" style="color:#b91c1c">Vendor price missing</div> : null}</td>
+                        <td>{r.vendor_name}</td>
+                        <td>{r.order_ref}</td>
+                        <td class="small">{when(r.delivered_at)}</td>
+                        <td class="num">{inr(r.total)}</td>
+                        <td>{r.payout_status === 'PAID' ? <span class="pill good" title={r.payout_ref}>Paid {when(r.paid_at)}</span> : <span class="pill">Unpaid</span>}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td colspan="7" class="muted">No invoices.</td></tr>
+                  )}
+                </tbody>
+                {rows.length > 0 && (
+                  <tfoot>
+                    <tr><td colspan="5"><b>Total shown</b></td><td class="num"><b>{inr(total)}</b></td><td></td></tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+            {rows.length > 0 && (
+              <div class="inline-form" style="margin-top:12px">
+                <div class="field">
+                  <label for="pref">Payment reference (UTR / UPI ref)</label>
+                  <input id="pref" name="payout_ref" placeholder="Optional" />
+                </div>
+                <button class="btn" type="submit" name="_action" value="paid">Mark selected as paid</button>
+                <button class="btn btn--ghost" type="submit" name="_action" value="unpaid">Mark selected unpaid</button>
+              </div>
+            )}
+          </form>
+        </>
+      )
+    }
+  </div>
+</Admin>

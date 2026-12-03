@@ -338,6 +338,8 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'created_at', label: 'Date', type: 'date' },
     ],
     canCreate: false,
+    // Orders are permanent business and tax records: cancel them instead of deleting.
+    canDelete: false,
     publicUrl: (r) => `/order-success?order_id=${r.order_id}`,
     fields: [
       { name: 'order_id', label: 'Order ID', type: 'readonly', half: true, section: 'Order Overview' },

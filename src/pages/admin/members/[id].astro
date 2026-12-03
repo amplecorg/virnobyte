@@ -82,6 +82,12 @@ if (Astro.request.method === 'POST') {
         break;
       }
       case 'delete': {
+        // Customer records are kept permanently once they have any order, membership or coin history.
+        const history = get<{ n: number }>(
+          `SELECT (SELECT COUNT(*) FROM orders WHERE user_id = ?) + (SELECT COUNT(*) FROM memberships WHERE user_id = ?) + (SELECT COUNT(*) FROM coin_ledger WHERE user_id = ?) AS n`,
+          uid, uid, uid,
+        )?.n ?? 0;
+        if (history > 0) throw new Error('This customer has orders, memberships or coin history, so their record is kept permanently. Reset their password instead if needed.');
         run('DELETE FROM users WHERE id = ?', uid);
         return Astro.redirect('/admin/members', 303);
       }
@@ -246,7 +252,7 @@ const planOpts = planList.map((p) => ({ value: String(p.id), label: `${p.name}${
         </form>
       </section>
 
-      <form method="post" data-confirm="Delete this member, their cards and coin history? This cannot be undone." style="margin-top:16px">
+      <form method="post" data-confirm="Delete this member? Only allowed for accounts with no orders, memberships or coin history." style="margin-top:16px">
         <input type="hidden" name="_action" value="delete" />
         <button class="btn btn--danger" type="submit">Delete member</button>
       </form>

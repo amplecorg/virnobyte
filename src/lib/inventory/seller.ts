@@ -155,6 +155,8 @@ export interface Listing {
   slug: string;
   image: string;
   sku: string;
+  /** Vendor's own supply price per unit (GST-incl). null = not set yet. */
+  price: number | null;
   qty: number;
   reserved: number;
   available: number;
@@ -167,7 +169,7 @@ const RESERVED = `COALESCE((SELECT SUM(a.qty) FROM inv_allocations a WHERE a.sou
 export function listings(sourceId: number): Listing[] {
   const rows = D()
     .prepare(
-      `SELECT st.product_id, st.sku, st.qty, st.updated_at, p.name, p.category, p.slug, p.image AS p_image, p.images AS p_images,
+      `SELECT st.product_id, st.sku, st.price, st.qty, st.updated_at, p.name, p.category, p.slug, p.image AS p_image, p.images AS p_images,
               ${RESERVED} AS reserved
        FROM inv_stock st JOIN products p ON p.id = st.product_id
        WHERE st.source_id = ? ORDER BY p.name COLLATE NOCASE`,
@@ -180,6 +182,7 @@ export function listings(sourceId: number): Listing[] {
     slug: r.slug,
     image: productImage(r.p_image, r.p_images),
     sku: r.sku,
+    price: r.price ?? null,
     qty: r.qty,
     reserved: r.reserved,
     available: Math.max(0, r.qty - r.reserved),
@@ -218,10 +221,11 @@ export function catalogSearch(sourceId: number, q: string, limit = 20) {
     .all(sourceId, like, like, like, limit) as any[]).map((p) => ({ id: p.id as number, name: p.name as string, category: p.category as string, image: productImage(p.image, p.images) }));
 }
 
-export function addListing(vendor: { id: number; name: string }, productId: number, sku: string, available: number) {
+export function addListing(vendor: { id: number; name: string }, productId: number, sku: string, available: number, price: number | null = null) {
   const p = D().prepare('SELECT id FROM products WHERE id = ? AND published = 1').get(productId);
   if (!p) throw new Error('That product is not in the catalogue.');
   setStock(vendor.id, [{ productId, qty: Math.max(0, Math.trunc(available) || 0), sku: sku.trim() }], 'PORTAL', `Vendor: ${vendor.name}`);
+  if (price != null) saveSupplyPrices(vendor, [{ productId, price }]);
 }
 
 export function removeListing(vendor: { id: number; name: string }, productId: number) {
@@ -230,4 +234,137 @@ export function removeListing(vendor: { id: number; name: string }, productId: n
     .get(vendor.id, productId);
   if (open) throw new Error('This product has orders waiting to ship. Ship or cancel them first.');
   removeStockRow(vendor.id, productId, `Vendor: ${vendor.name}`);
+}
+
+/* --------------------------- Supply price --------------------------- */
+
+/** Saves the vendor's own per-unit price (GST-inclusive). null clears it. Never touches the retail price. */
+export function saveSupplyPrices(vendor: { id: number }, edits: { productId: number; price: number | null }[]) {
+  const d = D();
+  const cur = new Map(
+    (d.prepare('SELECT product_id, price FROM inv_stock WHERE source_id = ?').all(vendor.id) as { product_id: number; price: number | null }[]).map((r) => [r.product_id, r.price]),
+  );
+  let n = 0;
+  for (const e of edits) {
+    if (!cur.has(e.productId)) continue;
+    const price = e.price == null || !Number.isFinite(e.price) ? null : Math.max(0, Math.min(10_000_000, Math.round(e.price)));
+    if (price === cur.get(e.productId)) continue;
+    d.prepare('UPDATE inv_stock SET price = ? WHERE source_id = ? AND product_id = ?').run(price, vendor.id, e.productId);
+    n++;
+  }
+  return n;
+}
+
+export function supplyPrices(sourceId: number): Map<number, number | null> {
+  return new Map(
+    (D().prepare('SELECT product_id, price FROM inv_stock WHERE source_id = ?').all(sourceId) as { product_id: number; price: number | null }[]).map((r) => [r.product_id, r.price]),
+  );
+}
+
+/* ------------------------- New product listings ------------------------- */
+
+export interface ListingRequest {
+  id: number;
+  source_id: number;
+  name: string;
+  category: string;
+  brand: string;
+  summary: string;
+  specs: string;
+  mrp: number | null;
+  price: number | null;
+  supply_price: number | null;
+  hsn: string;
+  gst_rate: number;
+  condition: string;
+  warranty: string;
+  images: string[];
+  qty: number;
+  sku: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  product_id: number | null;
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+const hydrateReq = (r: any): ListingRequest => ({ ...r, images: json<string[]>(r.images, []) });
+
+export function catalogCategories(): string[] {
+  return (D().prepare("SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category COLLATE NOCASE").all() as { category: string }[]).map((r) => r.category);
+}
+
+export function listingRequests(sourceId: number | null, status?: string): (ListingRequest & { vendor_name: string })[] {
+  const where: string[] = [];
+  const params: any[] = [];
+  if (sourceId) {
+    where.push('r.source_id = ?');
+    params.push(sourceId);
+  }
+  if (status) {
+    where.push('r.status = ?');
+    params.push(status);
+  }
+  return (D()
+    .prepare(
+      `SELECT r.*, s.name AS vendor_name FROM inv_listing_requests r JOIN inv_sources s ON s.id = r.source_id
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY CASE r.status WHEN 'PENDING' THEN 0 ELSE 1 END, r.id DESC LIMIT 300`,
+    )
+    .all(...params) as any[]).map((r) => ({ ...hydrateReq(r), vendor_name: r.vendor_name }));
+}
+
+export function listingRequest(id: number, sourceId?: number): ListingRequest | undefined {
+  const r = sourceId
+    ? D().prepare('SELECT * FROM inv_listing_requests WHERE id = ? AND source_id = ?').get(id, sourceId)
+    : D().prepare('SELECT * FROM inv_listing_requests WHERE id = ?').get(id);
+  return r ? hydrateReq(r) : undefined;
+}
+
+const money = (v: unknown) => {
+  const s = String(v ?? '').replace(/[,\s₹]/g, '');
+  if (!s) return null;
+  const n = Math.round(Number(s));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 10_000_000) : null;
+};
+
+/** Vendor submits a product that is not in the catalogue yet. Throws Errors fit to show the vendor. */
+export function submitListing(vendor: { id: number }, f: Record<string, unknown>, images: string[], resubmitId = 0): number {
+  const s = (k: string, max = 200) => String(f[k] ?? '').trim().slice(0, max);
+  const name = s('name', 160);
+  if (name.length < 4) throw new Error('Enter the full product name (brand, model and key spec).');
+  const category = s('category', 60);
+  if (!category) throw new Error('Choose a category.');
+  const mrp = money(f.mrp);
+  const price = money(f.price);
+  const supply = money(f.supply_price);
+  if (supply == null || supply <= 0) throw new Error('Enter your price per unit (what Virnobyte pays you, incl. GST).');
+  if (mrp != null && price != null && price > mrp) throw new Error('Selling price cannot be more than the MRP.');
+  if (price != null && supply > price) throw new Error('Your price should not be more than the suggested selling price.');
+  const gst = Math.trunc(Number(f.gst_rate) || 0);
+  if (![0, 5, 12, 18, 28].includes(gst)) throw new Error('Choose a GST rate.');
+  const qty = Math.max(0, Math.min(100000, Math.trunc(Number(f.qty) || 0)));
+  if (!images.length) throw new Error('Add at least one clear product photo.');
+  const vals = [
+    name, category, s('brand', 60), s('summary', 400), s('specs', 4000), mrp, price, supply,
+    s('hsn', 10).replace(/\D/g, ''), gst, ['New', 'Refurbished', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : 'New',
+    s('warranty', 120), JSON.stringify(images.slice(0, 6)), qty, s('sku', 60),
+  ];
+  const cols = 'name, category, brand, summary, specs, mrp, price, supply_price, hsn, gst_rate, condition, warranty, images, qty, sku';
+  const d = D();
+  if (resubmitId) {
+    const old = listingRequest(resubmitId, vendor.id);
+    if (!old || old.status === 'APPROVED') throw new Error('That listing can no longer be edited.');
+    d.prepare(`UPDATE inv_listing_requests SET ${cols.split(', ').map((c) => `${c} = ?`).join(', ')}, status = 'PENDING', review_note = '', reviewed_at = NULL, created_at = datetime('now') WHERE id = ? AND source_id = ?`)
+      .run(...vals, resubmitId, vendor.id);
+    return resubmitId;
+  }
+  const open = (d.prepare("SELECT COUNT(*) AS n FROM inv_listing_requests WHERE source_id = ? AND status = 'PENDING'").get(vendor.id) as { n: number }).n;
+  if (open >= 50) throw new Error('You have 50 listings waiting for review. Please wait for those to be checked first.');
+  const res = d.prepare(`INSERT INTO inv_listing_requests (source_id, ${cols}) VALUES (?, ${cols.split(', ').map(() => '?').join(', ')})`).run(vendor.id, ...vals);
+  return Number(res.lastInsertRowid);
+}
+
+export function withdrawListing(vendor: { id: number }, id: number) {
+  const r = D().prepare("DELETE FROM inv_listing_requests WHERE id = ? AND source_id = ? AND status != 'APPROVED'").run(id, vendor.id);
+  if (!r.changes) throw new Error('That listing can no longer be withdrawn.');
 }

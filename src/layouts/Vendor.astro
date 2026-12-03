@@ -7,7 +7,7 @@ import '@/styles/seller.css';
 interface Props {
   title: string;
   vendorName?: string;
-  active?: 'home' | 'orders' | 'inventory';
+  active?: 'home' | 'orders' | 'inventory' | 'listings' | 'invoices';
   /** Orders waiting to ship, shown as a badge on the Orders tab. */
   toShip?: number;
   isLoginPage?: boolean;
@@ -17,6 +17,8 @@ const NAV = [
   { key: 'home', href: '/vendor', label: 'Home' },
   { key: 'orders', href: '/vendor/orders', label: 'Orders', badge: toShip },
   { key: 'inventory', href: '/vendor/inventory', label: 'Inventory' },
+  { key: 'listings', href: '/vendor/products', label: 'Listings' },
+  { key: 'invoices', href: '/vendor/invoices', label: 'Invoices & payouts' },
 ];
 ---
 
@@ -67,8 +69,9 @@ const NAV = [
           <section class="sh-card sh-signin">
             <h1>Sign in to Seller Hub</h1>
             <p>Please sign in with your Vendor ID / email and password, or open your dedicated vendor portal URL.</p>
-            <p style="margin-top:14px">
+            <p style="margin-top:14px" class="btn-row">
               <a class="btn" href="/vendor/login">Go to Vendor Login →</a>
+              <a class="btn btn--ghost" href="/vendor/register">Become a seller</a>
             </p>
           </section>
         )

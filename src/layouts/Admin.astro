@@ -20,6 +20,10 @@ const stuckOrders = get<{ n: number }>(
   `SELECT COUNT(DISTINCT order_id) AS n FROM inv_allocations
    WHERE status = 'UNASSIGNED' OR (status IN ('ASSIGNED','ACCEPTED') AND assigned_at <= datetime('now', '-${SHIP_BY_HOURS} hours'))`,
 )?.n ?? 0;
+const sellerReviews =
+  get<{ n: number }>(
+    "SELECT (SELECT COUNT(*) FROM inv_sources WHERE kind = 'vendor' AND status = 'pending') + (SELECT COUNT(*) FROM inv_listing_requests WHERE status = 'PENDING') AS n",
+  )?.n ?? 0;
 const outOfStock = get<{ n: number }>('SELECT COUNT(*) AS n FROM inv_products ip JOIN products p ON p.id = ip.product_id WHERE ip.tracked = 1 AND p.published = 1 AND p.in_stock = 0')?.n ?? 0;
 
 const NAV: { group: string; items: { href: string; label: string; key: string; icon: string; badge?: number }[] }[] = [
@@ -38,7 +42,7 @@ const NAV: { group: string; items: { href: string; label: string; key: string; i
       { href: '/admin/r/orders', label: 'Customer Orders', key: 'orders', icon: 'receipt', badge: newOrders },
       { href: '/admin/r/products', label: 'Products Catalog', key: 'products', icon: 'shield' },
       { href: '/admin/inventory', label: 'Inventory', key: 'inventory', icon: 'cpu', badge: stuckOrders + outOfStock },
-      { href: '/admin/inventory/sources', label: 'Vendors', key: 'vendors', icon: 'briefcase' },
+      { href: '/admin/inventory/sources', label: 'Vendors', key: 'vendors', icon: 'briefcase', badge: sellerReviews },
       { href: '/admin/settings#payments', label: 'Payments & Checkout', key: 'payments', icon: 'credit-card' },
     ],
   },

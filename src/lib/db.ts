@@ -5,7 +5,7 @@ import os from 'node:os';
 import { seedDatabase } from './seed';
 import { SERVICES } from './content/services';
 import { POSTS } from './content/posts';
-import { INVENTORY_SCHEMA } from './inventory/schema';
+import { INVENTORY_SCHEMA, MARKETPLACE_SCHEMA } from './inventory/schema';
 
 const proc = typeof globalThis.process !== 'undefined' ? globalThis.process : (typeof process !== 'undefined' ? process : undefined);
 const env = proc?.env || {};
@@ -712,6 +712,27 @@ export function db(): any {
       if (!srcCols.includes('password_hash')) {
         d.exec("ALTER TABLE inv_sources ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''");
       }
+      // Marketplace seller fields (additive only: existing vendors default to 'approved').
+      const sellerCols: [string, string][] = [
+        ['status', "TEXT NOT NULL DEFAULT 'approved'"],
+        ['legal_name', "TEXT NOT NULL DEFAULT ''"],
+        ['gstin', "TEXT NOT NULL DEFAULT ''"],
+        ['pan', "TEXT NOT NULL DEFAULT ''"],
+        ['address', "TEXT NOT NULL DEFAULT ''"],
+        ['state', "TEXT NOT NULL DEFAULT ''"],
+        ['pincode', "TEXT NOT NULL DEFAULT ''"],
+        ['bank_name', "TEXT NOT NULL DEFAULT ''"],
+        ['bank_account', "TEXT NOT NULL DEFAULT ''"],
+        ['bank_ifsc', "TEXT NOT NULL DEFAULT ''"],
+        ['upi_id', "TEXT NOT NULL DEFAULT ''"],
+        ['applied_at', 'TEXT'],
+        ['review_note', "TEXT NOT NULL DEFAULT ''"],
+      ];
+      for (const [c, def] of sellerCols) if (!srcCols.includes(c)) d.exec(`ALTER TABLE inv_sources ADD COLUMN ${c} ${def}`);
+      const stockCols = (d.prepare('PRAGMA table_info(inv_stock)').all() as { name: string }[]).map((c) => c.name);
+      // Vendor's supply price per unit (GST-inclusive): what Virnobyte pays the vendor. NULL = not set.
+      if (!stockCols.includes('price')) d.exec('ALTER TABLE inv_stock ADD COLUMN price INTEGER');
+      d.exec(MARKETPLACE_SCHEMA);
       d.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_sources_slug ON inv_sources(slug) WHERE slug != ''");
       const missingSlug = d.prepare("SELECT id, name FROM inv_sources WHERE kind = 'vendor' AND slug = ''").all() as { id: number; name: string }[];
       for (const v of missingSlug) {

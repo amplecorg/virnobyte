@@ -1,7 +1,7 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
 import { ago } from '@/lib/inventory/format';
-import { addListing, catalogSearch, listings, removeListing, saveAvailability, sellerCounts } from '@/lib/inventory/seller';
+import { addListing, catalogSearch, listings, removeListing, saveAvailability, saveSupplyPrices, sellerCounts } from '@/lib/inventory/seller';
 import { confirmSourceStock } from '@/lib/inventory/stock';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
 
@@ -27,7 +27,13 @@ if (vendor && Astro.request.method === 'POST') {
             const productId = Number(k.slice(6));
             return { productId, available: Number(str(k)), sku: f.has(`sku_${productId}`) ? str(`sku_${productId}`) : undefined };
           });
-        const n = saveAvailability(vendor, edits);
+        const priceEdits = [...f.keys()]
+          .filter((k) => k.startsWith('price_'))
+          .map((k) => {
+            const raw = str(k).replace(/[,\s₹]/g, '');
+            return { productId: Number(k.slice(6)), price: raw === '' ? null : Number(raw) };
+          });
+        const n = saveAvailability(vendor, edits) + saveSupplyPrices(vendor, priceEdits);
         flash = n ? `Saved. ${n} product${n === 1 ? '' : 's'} updated and your stock is confirmed.` : 'No changes — your stock is confirmed as correct.';
         break;
       }
@@ -36,7 +42,7 @@ if (vendor && Astro.request.method === 'POST') {
         flash = 'Thank you — your stock is confirmed as correct.';
         break;
       case 'add':
-        addListing(vendor, Number(str('product_id')), str('sku'), Number(str('available')));
+        addListing(vendor, Number(str('product_id')), str('sku'), Number(str('available')), str('price') === '' ? null : Number(str('price')));
         flash = 'Product added to your inventory.';
         break;
       case 'remove':
@@ -112,6 +118,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
                   <input type="hidden" name="product_id" value={p.id} />
                   <input name="sku" placeholder="Your SKU (optional)" style="width:150px" aria-label="Your SKU" />
                   <input name="available" type="number" min="0" step="1" value="1" style="width:80px" aria-label="Units available" />
+                  <input name="price" type="number" min="0" step="1" placeholder="Your price ₹" style="width:120px" aria-label="Your price per unit" />
                   <button class="btn btn--sm" type="submit">Add</button>
                 </form>
               </div>
@@ -120,6 +127,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
         ) : (
           <p class="muted">{addQ ? 'No matching products you are not already selling.' : 'You already list every product in the catalogue.'}</p>
         )}
+        <p class="small" style="margin-top:12px">Can't find your product? <a href="/vendor/products/new"><b>Create a new listing →</b></a></p>
       </section>
     )
   }
@@ -148,6 +156,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
               <th>Product</th>
               <th>Status</th>
               <th>Your SKU</th>
+              <th title="What Virnobyte pays you per unit, incl. GST. Used on your invoices.">Your price ₹</th>
               <th>Available to sell</th>
               <th class="num">Waiting to ship</th>
               <th><span class="sr-only">Remove</span></th>
@@ -163,6 +172,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
                 </td>
                 <td><span class:list={['sh-status', statusOf(l.available)]}>{STATUS_TEXT[statusOf(l.available)]}</span></td>
                 <td><input class="sh-sku" name={`sku_${l.product_id}`} value={l.sku} data-orig={l.sku} placeholder="—" aria-label={`Your SKU for ${l.name}`} /></td>
+                <td><input class="sh-sku" style="width:96px" type="number" min="0" step="1" inputmode="numeric" name={`price_${l.product_id}`} value={l.price ?? ''} data-orig={l.price ?? ''} placeholder="Set price" aria-label={`Your price for ${l.name}`} /></td>
                 <td>
                   <div class="sh-step">
                     <button type="button" data-step="-1" aria-label={`One less ${l.name}`}>−</button>
@@ -225,7 +235,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
   form?.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const row = t.closest('tr');
-    const input = row?.querySelector<HTMLInputElement>('input[type=number]');
+    const input = row?.querySelector<HTMLInputElement>('input[name^="avail_"]');
     if (!input) return;
     if (t.dataset.step) {
       input.value = String(Math.max(0, (Number(input.value) || 0) + Number(t.dataset.step)));

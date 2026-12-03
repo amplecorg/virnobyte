@@ -1,0 +1,93 @@
+---
+import Vendor from '@/layouts/Vendor.astro';
+import { when } from '@/lib/inventory/format';
+import { listingRequests, sellerCounts, withdrawListing } from '@/lib/inventory/seller';
+import { vendorFromCookies } from '@/lib/inventory/vendor';
+
+/** Seller Hub → Listings: new products the vendor asked to sell, and where each review stands. */
+const vendor = vendorFromCookies(Astro.cookies);
+let flash = Astro.url.searchParams.get('submitted') ? 'Listing submitted. Virnobyte reviews new products within 1–2 working days.' : '';
+let error = '';
+if (vendor && Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  try {
+    if (f.get('_action') === 'withdraw') {
+      withdrawListing(vendor, Number(f.get('id')));
+      flash = 'Listing withdrawn.';
+    }
+  } catch (e: any) {
+    error = e.message;
+  }
+}
+const rows = vendor ? listingRequests(vendor.id) : [];
+const counts = vendor ? sellerCounts(vendor.id) : null;
+const LABEL = { PENDING: 'In review', APPROVED: 'Live', REJECTED: 'Needs changes' } as const;
+const CLS = { PENDING: 'low', APPROVED: 'active', REJECTED: 'out' } as const;
+const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('en-IN')}`);
+---
+
+<Vendor title="Listings" vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
+  <div class="sh-head">
+    <div>
+      <h1>Product listings</h1>
+      <p>Sell something that is not in the Virnobyte catalogue yet? Create a listing — once approved it goes live on the store and into your Inventory.</p>
+    </div>
+    <a class="btn btn--sm sh-primary" href="/vendor/products/new">+ New listing</a>
+  </div>
+
+  {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
+  {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
+
+  {
+    rows.length ? (
+      <section class="sh-card" style="padding:0;overflow:hidden">
+        <table class="sh-inv">
+          <thead>
+            <tr>
+              <th style="width:76px"><span class="sr-only">Photo</span></th>
+              <th>Product</th>
+              <th>Status</th>
+              <th class="num">Your price</th>
+              <th class="num">Units</th>
+              <th><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td class="sh-c-img">{r.images[0] ? <img class="sh-thumb" src={r.images[0]} alt="" loading="lazy" /> : <span class="sh-thumb empty">—</span>}</td>
+                <td>
+                  <div class="sh-item-name">{r.name}</div>
+                  <div class="sh-meta">{r.category} · submitted {when(r.created_at)}</div>
+                  {r.status === 'REJECTED' && r.review_note && <div class="small" style="color:#b91c1c;margin-top:4px">Reviewer: {r.review_note}</div>}
+                </td>
+                <td><span class:list={['sh-status', CLS[r.status]]}>{LABEL[r.status]}</span></td>
+                <td class="num">{inr(r.supply_price)}</td>
+                <td class="num">{r.qty}</td>
+                <td style="white-space:nowrap">
+                  {r.status === 'APPROVED' ? (
+                    <a class="small" href="/vendor/inventory">In Inventory →</a>
+                  ) : (
+                    <>
+                      <a class="small" href={`/vendor/products/new?edit=${r.id}`}>{r.status === 'REJECTED' ? 'Fix & resubmit' : 'Edit'}</a>
+                      <form method="post" style="display:inline" data-confirm={`Withdraw ${r.name}?`}>
+                        <input type="hidden" name="_action" value="withdraw" />
+                        <input type="hidden" name="id" value={r.id} />
+                        <button class="sh-linkbtn" style="color:#b91c1c;font-size:13px;margin-left:10px" type="submit">Withdraw</button>
+                      </form>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ) : (
+      <section class="sh-card sh-empty">
+        <b>No listings yet</b>
+        Most products are already in the catalogue — add those from <a href="/vendor/inventory?add=1">Inventory → Add a product</a>. Use a new listing only for items we do not sell yet.
+      </section>
+    )
+  }
+</Vendor>

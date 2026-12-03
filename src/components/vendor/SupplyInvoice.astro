@@ -1,0 +1,100 @@
+---
+import { amountInWords, money } from '@/lib/commerce/invoice';
+import { when } from '@/lib/inventory/format';
+import type { VendorInvoice } from '@/lib/inventory/invoices';
+
+/** Printable vendor → Virnobyte supply (tax) invoice. All values come from the issued snapshot. */
+interface Props {
+  inv: VendorInvoice;
+}
+const { inv } = Astro.props;
+const date = new Date(inv.invoice_date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const cell = 'padding:6px 8px;border:1px solid #cbd5e1;font-size:13px';
+---
+
+<article class="supply-invoice" style="background:#fff;max-width:820px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:10px;color:#0f172a">
+  <div class="no-print btn-row" style="justify-content:flex-end;margin-bottom:12px">
+    <button class="btn btn--sm" type="button" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid #0f1b2d;padding-bottom:12px">
+    <div>
+      <div style="font-size:1.2rem;font-weight:800">{inv.seller.name}</div>
+      {inv.seller.tradeName && inv.seller.tradeName !== inv.seller.name && <div class="small">Trading as {inv.seller.tradeName}</div>}
+      <div class="small">{inv.seller.address}</div>
+      <div class="small">{inv.seller.gstin ? `GSTIN ${inv.seller.gstin}` : `PAN ${inv.seller.pan || '—'} (not GST-registered)`}</div>
+      <div class="small">{[inv.seller.phone, inv.seller.email].filter(Boolean).join(' · ')}</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:1.25rem;font-weight:800">{inv.seller.gstin ? 'Tax Invoice' : 'Bill of Supply'}</div>
+      <div>No. <b>{inv.invoice_no}</b></div>
+      <div class="small">Date {date}</div>
+      <div class="small">Order {inv.order_ref}</div>
+      {inv.price_missing ? <div class="small" style="color:#b91c1c;font-weight:700">Price not set for some items</div> : null}
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0">
+    <div>
+      <div class="small muted" style="text-transform:uppercase;letter-spacing:.05em">Bill to</div>
+      <b>{inv.buyer.name}</b>
+      <div class="small">{inv.buyer.address}</div>
+      <div class="small">GSTIN {inv.buyer.gstin} · {inv.buyer.state}</div>
+    </div>
+    <div>
+      <div class="small muted" style="text-transform:uppercase;letter-spacing:.05em">Shipped to (drop-ship)</div>
+      <b>{inv.ship_to.name}</b>
+      <div class="small">{inv.ship_to.address}, {inv.ship_to.city}, {inv.ship_to.state} {inv.ship_to.pincode}</div>
+      <div class="small">{inv.courier}{inv.tracking_no && ` · ${inv.tracking_no}`}{inv.delivered_at && ` · delivered ${when(inv.delivered_at)}`}</div>
+    </div>
+  </div>
+
+  <table style="width:100%;border-collapse:collapse">
+    <thead>
+      <tr style="background:#f1f5f9">
+        <th style={cell}>#</th><th style={cell + ';text-align:left'}>Item</th><th style={cell}>HSN</th><th style={cell}>Qty</th>
+        <th style={cell + ';text-align:right'}>Rate (incl. GST)</th><th style={cell + ';text-align:right'}>Taxable</th><th style={cell}>GST</th><th style={cell + ';text-align:right'}>Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {inv.lines.map((l, i) => (
+        <tr>
+          <td style={cell}>{i + 1}</td>
+          <td style={cell}>{l.name}{l.sku && <div class="small muted">SKU {l.sku}</div>}</td>
+          <td style={cell}>{l.hsn}</td>
+          <td style={cell + ';text-align:center'}>{l.qty}</td>
+          <td style={cell + ';text-align:right'}>{money(l.unitPrice)}</td>
+          <td style={cell + ';text-align:right'}>{money(l.taxable)}</td>
+          <td style={cell + ';text-align:center'}>{l.gstRate}%</td>
+          <td style={cell + ';text-align:right'}>{money(l.gross)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  <table style="margin:12px 0 0 auto;border-collapse:collapse;min-width:280px">
+    <tr><td style={cell}>Taxable value</td><td style={cell + ';text-align:right'}>{money(inv.taxable)}</td></tr>
+    {inv.intra_state ? (
+      <>
+        <tr><td style={cell}>CGST</td><td style={cell + ';text-align:right'}>{money(inv.cgst)}</td></tr>
+        <tr><td style={cell}>SGST</td><td style={cell + ';text-align:right'}>{money(inv.sgst)}</td></tr>
+      </>
+    ) : (
+      <tr><td style={cell}>IGST</td><td style={cell + ';text-align:right'}>{money(inv.igst)}</td></tr>
+    )}
+    <tr style="font-weight:800"><td style={cell}>Total</td><td style={cell + ';text-align:right'}>₹{money(inv.total)}</td></tr>
+  </table>
+  <p class="small" style="margin-top:8px"><b>In words:</b> {amountInWords(inv.total)} only</p>
+  <p class="small muted" style="margin-top:14px">
+    Payout: {inv.payout_status === 'PAID' ? `Paid ${when(inv.paid_at)}${inv.payout_ref ? ` · Ref ${inv.payout_ref}` : ''}` : 'Pending'} · Computer-generated invoice recorded on delivery via Virnobyte Seller Hub.
+  </p>
+</article>
+
+<style>
+  @media print {
+    .no-print,
+    .sh-top,
+    .admin-side,
+    .page-head { display: none !important; }
+    .supply-invoice { border: 0 !important; }
+  }
+</style>

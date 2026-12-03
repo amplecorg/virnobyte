@@ -1,4 +1,6 @@
 import { db, txImmediate } from '../db';
+import { ensureInvoiceNumber } from '../commerce/invoice';
+import { issueVendorInvoice } from './invoices';
 
 /**
  * Dropship stock engine.
@@ -463,6 +465,22 @@ export function advanceOrderStatus(orderId: number) {
         : null;
   if (target && ORDER_RANK[target] > ORDER_RANK[o.order_status]) {
     d.prepare('UPDATE orders SET order_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(target, orderId);
+    if (target === 'DELIVERED') onOrderDelivered(orderId);
+  }
+}
+
+/** Delivered: cash collected on COD orders, and the customer's tax invoice must exist. */
+function onOrderDelivered(orderId: number) {
+  const d = db();
+  if (!d) return;
+  try {
+    d.prepare(
+      "UPDATE orders SET payment_status = 'PAID', paid_at = COALESCE(paid_at, datetime('now')), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_method = 'cod' AND payment_status != 'PAID'",
+    ).run(orderId);
+    const ref = (d.prepare('SELECT order_id FROM orders WHERE id = ?').get(orderId) as { order_id: string } | undefined)?.order_id;
+    if (ref) ensureInvoiceNumber(ref);
+  } catch (err: any) {
+    console.warn('[Inventory] delivery follow-up failed:', err?.message);
   }
 }
 
@@ -576,6 +594,14 @@ export function fulfil(allocId: number, action: FulfilAction, actor: Actor, inpu
 
   syncProducts([a.product_id]);
   advanceOrderStatus(a.order_id);
+  if (action === 'deliver' && a.source_id) {
+    // Vendor's supply invoice is issued once all their lines in this order are delivered.
+    try {
+      issueVendorInvoice(a.source_id, a.order_id);
+    } catch (err: any) {
+      console.warn('[Inventory] vendor invoice failed:', err?.message);
+    }
+  }
   emit(events);
   return message;
 }

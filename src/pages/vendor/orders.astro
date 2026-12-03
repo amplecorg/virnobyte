@@ -4,6 +4,7 @@ import { when } from '@/lib/inventory/format';
 import { cannotFulfil, confirmShipment, markDelivered, sellerCounts, sellerOrders, type OrderTab } from '@/lib/inventory/seller';
 import { STATUS_LABEL } from '@/lib/inventory/stock';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
+import { invoiceIdsByOrder } from '@/lib/inventory/invoices';
 
 /** Seller Hub → Orders: ship, cancel, track. Grouped per customer order, never shows prices. */
 const vendor = vendorFromCookies(Astro.cookies);
@@ -29,7 +30,7 @@ if (vendor && Astro.request.method === 'POST') {
         flash = confirmShipment(vendor, orderId, str('courier'), str('tracking_no'));
         break;
       case 'deliver':
-        flash = markDelivered(vendor, orderId);
+        flash = markDelivered(vendor, orderId) + ' Your invoice for this order is under Invoices & payouts.';
         break;
       case 'cancel':
         flash = cannotFulfil(vendor, orderId, str('reason') ? [str('reason'), str('other')].filter(Boolean).join(': ') : '');
@@ -47,6 +48,7 @@ const orders = vendor
     ? (['unshipped', 'shipped', 'delivered', 'cancelled'] as OrderTab[]).flatMap((t) => sellerOrders(vendor.id, t, q).map((o) => ({ ...o, tab: t })))
     : sellerOrders(vendor.id, tab).map((o) => ({ ...o, tab }))
   : [];
+const invoiceIds = vendor ? invoiceIdsByOrder(vendor.id) : new Map<number, number>();
 const COURIERS = ['Delhivery', 'Blue Dart', 'DTDC', 'Ekart', 'Xpressbees', 'Shadowfax', 'Ecom Express', 'India Post', 'Professional Couriers', 'Own delivery'];
 const REASONS = ['Out of stock', 'Item damaged / failed check', 'Cannot deliver to this pincode', 'Price or listing error', 'Other'];
 const fmt = (d: Date | null) => (d ? d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -192,6 +194,9 @@ const tabLink = (k: string) => `/vendor/orders?tab=${k}`;
               )}
               {o.tab === 'delivered' && o.lines[0].courier && (
                 <div class="sh-track">{o.lines[0].courier}{o.lines[0].tracking_no && ` · ${o.lines[0].tracking_no}`}</div>
+              )}
+              {o.tab === 'delivered' && invoiceIds.get(o.orderId) && (
+                <a class="btn btn--sm btn--ghost" href={`/vendor/invoices?id=${invoiceIds.get(o.orderId)}`}>View invoice</a>
               )}
               {o.tab === 'cancelled' && <p class="small muted">Do not ship. No action needed.</p>}
             </div>

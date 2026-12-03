@@ -2,7 +2,7 @@
 import '@/styles/inventory.css';
 
 interface Props {
-  active: 'overview' | 'fulfilment' | 'products' | 'sources' | 'movements';
+  active: 'overview' | 'fulfilment' | 'products' | 'sources' | 'movements' | 'listings' | 'invoices';
 }
 const { active } = Astro.props;
 const TABS = [
@@ -10,6 +10,8 @@ const TABS = [
   { key: 'products', href: '/admin/inventory/products', label: 'Stock' },
   { key: 'fulfilment', href: '/admin/inventory/fulfilment', label: 'All shipments' },
   { key: 'sources', href: '/admin/inventory/sources', label: 'Vendors' },
+  { key: 'listings', href: '/admin/inventory/listings', label: 'Vendor listings' },
+  { key: 'invoices', href: '/admin/inventory/invoices', label: 'Vendor invoices' },
   { key: 'movements', href: '/admin/inventory/movements', label: 'Stock history' },
 ];
 ---

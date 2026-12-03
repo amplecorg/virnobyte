@@ -13,7 +13,7 @@ const sources = all<any>(
      (SELECT COALESCE(SUM(qty), 0) FROM inv_stock st WHERE st.source_id = s.id) AS units,
      (SELECT COUNT(*) FROM inv_allocations a WHERE a.source_id = s.id AND a.status IN ('ASSIGNED','ACCEPTED')) AS open_lines,
      (SELECT COUNT(*) FROM inv_allocations a WHERE a.source_id = s.id AND a.status IN ('SHIPPED','DELIVERED') AND a.updated_at >= datetime('now', '-30 days')) AS shipped_30
-   FROM inv_sources s ORDER BY CASE s.kind WHEN 'own' THEN 0 ELSE 1 END, s.active DESC, s.priority, s.name`,
+   FROM inv_sources s ORDER BY CASE s.kind WHEN 'own' THEN 0 ELSE 1 END, CASE s.status WHEN 'pending' THEN 0 ELSE 1 END, s.active DESC, s.priority, s.name`,
 );
 const METHOD: Record<string, string> = { manual: 'You', portal: 'Vendor (Seller Hub)' };
 const deleted = Astro.url.searchParams.get('deleted');
@@ -55,7 +55,11 @@ const deleted = Astro.url.searchParams.get('deleted');
               <td class="num">{s.kind === 'own' ? '—' : s.priority}</td>
               <td>{s.kind === 'own' ? 'You' : METHOD[s.update_method]}</td>
               <td>
-                {!s.active ? (
+                {s.kind === 'vendor' && s.status === 'pending' ? (
+                  <span class="pill" style="background:#fef3c7;color:#92400e">Application pending</span>
+                ) : s.kind === 'vendor' && s.status === 'rejected' ? (
+                  <span class="pill bad">Application rejected</span>
+                ) : !s.active ? (
                   <span class="pill">Switched off</span>
                 ) : s.kind === 'own' ? (
                   <span class="pill good">Always selling</span>
