@@ -2,7 +2,7 @@
 import Base from '@/layouts/Base.astro';
 import { get } from '@/lib/db';
 import { inr, formatDate } from '@/lib/format';
-import { rateLimit } from '@/lib/auth';
+import { rateLimit, type OtpChannel } from '@/lib/auth';
 import { isOrderCancellable } from '@/lib/commerce/orders';
 import { OTP_MINUTES, maskEmail, sendCancelOtp, verifyCancelOtp } from '@/lib/commerce/otp';
 
@@ -20,19 +20,22 @@ let error = '';
 let info = '';
 let devCode = '';
 let otpStep = false;
+let otpChannel: OtpChannel = 'both';
 let reason = '';
 let sentTo = maskEmail(String(order.customer_email || order.account_email || ''));
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const action = String(f.get('_action') ?? 'send');
+  const rawCh = String(f.get('otpChannel') ?? 'both');
+  otpChannel = rawCh === 'email' || rawCh === 'sms' ? rawCh : 'both';
   reason = String(f.get('reason') ?? '').trim().slice(0, 200);
 
   if (!rateLimit(`cancel-otp:${Astro.clientAddress}:${ref}`, 20, 15 * 60_000)) {
     error = 'Too many attempts. Please wait a few minutes.';
     otpStep = action !== 'send';
   } else if (action === 'send') {
-    const r = await sendCancelOtp(ref, false);
+    const r = await sendCancelOtp(ref, false, otpChannel);
     if (r.ok) {
       otpStep = true;
       sentTo = r.sentTo || sentTo;
@@ -43,7 +46,7 @@ if (Astro.request.method === 'POST') {
     }
   } else if (action === 'resend') {
     otpStep = true;
-    const r = await sendCancelOtp(ref, true);
+    const r = await sendCancelOtp(ref, true, otpChannel);
     if (r.ok) {
       sentTo = r.sentTo || sentTo;
       devCode = r.devCode ?? '';
@@ -142,6 +145,7 @@ const cancellable = isOrderCancellable(order.order_status);
             <form method="post" class="ov-resend">
               <input type="hidden" name="_action" value="resend" />
               <input type="hidden" name="reason" value={reason} />
+              <input type="hidden" name="otpChannel" value={otpChannel} />
               <span class="small muted">Didn't receive the OTP?</span>
               <button class="ov-link-btn" type="submit">Send a new code</button>
             </form>
@@ -151,8 +155,13 @@ const cancellable = isOrderCancellable(order.order_status);
           <form method="post" class="ov-form">
             <input type="hidden" name="_action" value="send" />
             <p class="ov-desc">
-              For your security, we will send a 6-digit OTP to <b>{sentTo}</b> before cancelling this order.
+              For your security, we will send a 6-digit OTP before cancelling this order. Choose where to receive the OTP:
             </p>
+            <div class="ov-channel-grid">
+              <label class="ov-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+              <label class="ov-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+              <label class="ov-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+            </div>
             <label for="cancel-reason" class="ov-label">Reason for cancellation (optional)</label>
             <select id="cancel-reason" name="reason" class="ov-select">
               <option value="">Select a reason (optional)</option>
@@ -315,5 +324,38 @@ const cancellable = isOrderCancellable(order.order_status);
   .ov-actions {
     display: grid;
     gap: 12px;
+  }
+  .ov-channel-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ov-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 10px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .ov-choice:has(input:checked) {
+    border-color: #0b2545;
+    background: #eff6ff;
+    color: #0b2545;
+  }
+  .ov-choice input {
+    accent-color: #0b2545;
+    margin: 0;
+  }
+  @media (max-width: 480px) {
+    .ov-channel-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

@@ -2,7 +2,8 @@
 import Auth from '@/layouts/Auth.astro';
 import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
-import { authenticate, createSession, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp } from '@/lib/auth';
+import { authenticate, createSession, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
+import { validateEmailSyntax } from '@/lib/validation';
 
 const next = Astro.url.searchParams.get('next');
 const reset = Astro.url.searchParams.get('reset');
@@ -12,13 +13,16 @@ let infoMsg = '';
 let email = '';
 let otpStep = false;
 let otp = '';
+let otpChannel: OtpChannel = 'both';
 let sentTo = '';
 let devCode: string | undefined = undefined;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? 'start');
-  email = String(form.get('email') ?? '').trim();
+  const rawCh = String(form.get('otpChannel') ?? 'both');
+  otpChannel = rawCh === 'email' || rawCh === 'sms' ? rawCh : 'both';
+  email = String(form.get('email') ?? '').trim().toLowerCase();
 
   if (action === 'verify') {
     otpStep = true;
@@ -39,7 +43,7 @@ if (Astro.request.method === 'POST') {
   } else if (action === 'resend') {
     otpStep = true;
     sentTo = maskEmail(email);
-    const res = await sendAuthOtp({ purpose: 'login', email, resend: true });
+    const res = await sendAuthOtp({ purpose: 'login', email, channel: otpChannel, resend: true });
     if (!res.ok) {
       error = res.error || 'Could not resend OTP.';
     } else {
@@ -49,9 +53,13 @@ if (Astro.request.method === 'POST') {
     }
   } else {
     const password = String(form.get('password') ?? '');
+    const emailCheck = validateEmailSyntax(email);
     if (!rateLimit(`login:${Astro.clientAddress}`, 10, 15 * 60_000)) {
       error = 'Too many sign-in attempts. Wait 15 minutes and try again.';
+    } else if (!emailCheck.ok) {
+      error = emailCheck.error;
     } else {
+      email = emailCheck.email;
       const user = authenticate(email, password);
       if (!user) {
         error = 'That email and password do not match an account.';
@@ -61,6 +69,7 @@ if (Astro.request.method === 'POST') {
           email: user.email,
           name: user.name,
           phone: user.phone,
+          channel: otpChannel,
           payload: { userId: user.id, role: user.role },
         });
         if (!res.ok) {
@@ -124,6 +133,14 @@ const googleError = (Astro.url.searchParams.get('google_error') ?? '').slice(0, 
       <form method="post" style="margin-top: 0.75rem;">
         <input type="hidden" name="action" value="resend" />
         <input type="hidden" name="email" value={email} />
+        <div class="otp-channel" style="margin-bottom: 0.5rem;">
+          <span class="otp-channel-label">Resend OTP via</span>
+          <div class="otp-channel-grid">
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+          </div>
+        </div>
         <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button>
       </form>
       <p class="small muted" style="margin-top: 1rem;">
@@ -135,9 +152,17 @@ const googleError = (Astro.url.searchParams.get('google_error') ?? '').slice(0, 
       <GoogleButton next={safeNext} />
       <form method="post">
         <input type="hidden" name="action" value="start" />
-        <Field label="Email" name="email" type="email" required autocomplete="email" value={email} />
+        <Field label="Email (Gmail)" name="email" type="email" required autocomplete="email" value={email} />
         <Field label="Password" name="password" type="password" required autocomplete="current-password" />
-        <div style="display: flex; justify-content: flex-end; margin-top: -0.5rem; margin-bottom: 0.25rem;">
+        <div class="otp-channel">
+          <span class="otp-channel-label">Send login OTP via</span>
+          <div class="otp-channel-grid">
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; margin-top: -0.25rem; margin-bottom: 0.25rem;">
           <a href="/account/forgot-password" class="small muted">Forgot password?</a>
         </div>
         <button class="btn btn--block" type="submit">{isCheckout ? 'Send OTP & Continue' : 'Send OTP & Sign in'}</button>

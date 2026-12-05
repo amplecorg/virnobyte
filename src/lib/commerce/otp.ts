@@ -2,8 +2,9 @@ import { createHash, randomInt } from 'node:crypto';
 import { db, get } from '../db';
 import { getSettings } from '../settings';
 import { escapeHtml } from '../format';
-import { isProduction, sendEmail } from '../mail';
-import { sendOtpSms } from '../sms';
+import { isMailConfigured, isProduction, sendEmail } from '../mail';
+import { isSmsConfigured, sendOtpSms } from '../sms';
+import type { OtpChannel } from '../auth';
 import { emptyCartById } from './cart';
 import { ensureInvoiceNumber } from './invoice';
 import { cancelOrderByCustomer, isOrderCancellable } from './orders';
@@ -142,7 +143,7 @@ export function verifyOrderOtp(orderRef: string, code: string): VerifyResult {
 }
 
 /** Sends a 6-digit OTP to confirm customer order cancellation. */
-export async function sendCancelOtp(orderRef: string, resend = false): Promise<OtpSendResult> {
+export async function sendCancelOtp(orderRef: string, resend = false, channel: OtpChannel = 'both'): Promise<OtpSendResult> {
   const d = db();
   const o = loadOrder(orderRef);
   if (!d || !o) return { ok: false, error: 'Order not found.' };
@@ -151,7 +152,16 @@ export async function sendCancelOtp(orderRef: string, resend = false): Promise<O
     return { ok: false, error: 'This order is already out for delivery or delivered and cannot be cancelled online.' };
   }
   const to = (o.customer_email || o.account_email || '').trim();
-  if (!to) return { ok: false, error: 'We have no email address for this order. Please call us to cancel it.' };
+  const wantEmail = channel === 'email' || channel === 'both';
+  const wantSms = channel === 'sms' || channel === 'both';
+  if (wantEmail && !to) return { ok: false, error: 'We have no email address for this order. Please choose SMS OTP or call us.' };
+  if (wantSms && channel === 'sms' && String(o.customer_phone || '').replace(/\D/g, '').length < 10) {
+    return { ok: false, error: 'No valid 10-digit mobile number on this order. Please choose Email (Gmail) OTP.' };
+  }
+  if (isProduction()) {
+    if (channel === 'email' && !isMailConfigured()) return { ok: false, error: 'Email OTP is not configured. Please choose SMS OTP.' };
+    if (channel === 'sms' && !isSmsConfigured()) return { ok: false, error: 'SMS OTP is not configured. Please choose Email (Gmail) OTP.' };
+  }
 
   const existing = d.prepare('SELECT sends, last_sent_at FROM order_otps WHERE order_id = ?').get(o.id) as { sends: number; last_sent_at: string } | undefined;
   if (resend && existing) {
@@ -166,29 +176,30 @@ export async function sendCancelOtp(orderRef: string, resend = false): Promise<O
      VALUES (?, ?, ?, datetime('now', '+${OTP_MINUTES} minutes'), 0, 1, datetime('now'))
      ON CONFLICT(order_id) DO UPDATE SET code_hash = excluded.code_hash, sent_to = excluded.sent_to,
        expires_at = excluded.expires_at, attempts = 0, sends = sends + 1, last_sent_at = datetime('now'), verified_at = NULL`,
-  ).run(o.id, hashCancelCode(o.id, code), to);
+  ).run(o.id, hashCancelCode(o.id, code), channel === 'sms' ? o.customer_phone : to);
 
   const biz = getSettings().business.name;
-  const mail = await sendEmail({
-    to,
-    subject: `${code} is your ${biz} order cancellation code`,
-    text: `Hello ${o.customer_name},\n\nYour 6-digit OTP to cancel order ${o.order_id} is: ${code}\n\nIt is valid for ${OTP_MINUTES} minutes. If you did not request to cancel this order, ignore this email.\n\n${biz}`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">
+  const mail = wantEmail
+    ? await sendEmail({
+        to,
+        subject: `${code} is your ${biz} order cancellation code`,
+        text: `Hello ${o.customer_name},\n\nYour 6-digit OTP to cancel order ${o.order_id} is: ${code}\n\nIt is valid for ${OTP_MINUTES} minutes. If you did not request to cancel this order, ignore this email.\n\n${biz}`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">
 <p>Hello ${escapeHtml(o.customer_name)},</p>
 <p>Your 6-digit OTP to cancel order <b>${escapeHtml(o.order_id)}</b> is:</p>
 <p style="font-size:32px;font-weight:800;letter-spacing:8px;margin:18px 0;color:#b91c1c;text-align:center;background:#fef2f2;padding:14px;border-radius:8px;border:1px solid #fecaca">${code}</p>
 <p style="color:#64748b;font-size:13px">Valid for ${OTP_MINUTES} minutes. If you did not request to cancel this order, you can ignore this email.</p></div>`,
-  });
-  const sms = await sendOtpSms(o.customer_phone, code, 'order cancellation');
-  const delivered = (mail.success && !mail.devMode) || sms;
+      })
+    : { success: false, devMode: false };
+  const sms = wantSms ? await sendOtpSms(o.customer_phone, code, 'order cancellation') : false;
+  const delivered = (wantEmail && mail.success && !mail.devMode) || sms;
   if (isProduction() && !delivered) {
-    return { ok: false, error: 'We could not send the cancellation OTP. Please try again in a minute or call us.' };
+    return { ok: false, error: 'We could not send the cancellation OTP. Please try the other OTP option or call us.' };
   }
-  if (!mail.success && !sms) return { ok: false, error: 'We could not send the code. Please try again in a minute or call us.' };
   return {
     ok: true,
-    sentTo: [mail.success && !mail.devMode ? maskEmail(to) : '', sms ? `+91 ******${o.customer_phone.slice(-4)}` : ''].filter(Boolean).join(' and ') || maskEmail(to),
-    devCode: mail.devMode && !sms && !isProduction() ? code : undefined,
+    sentTo: [wantEmail && (mail.success || !isProduction()) ? maskEmail(to) : '', sms || (wantSms && !isProduction()) ? `+91 ******${o.customer_phone.slice(-4)}` : ''].filter(Boolean).join(' and ') || maskEmail(to),
+    devCode: ((!wantEmail || mail.devMode) && !sms && !isProduction()) ? code : undefined,
   };
 }
 

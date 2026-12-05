@@ -55,4 +55,46 @@ const { title, heading, lede } = Astro.props;
     box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.14);
     outline: none;
   }
+  .box :global(.otp-channel) {
+    display: grid;
+    gap: 8px;
+  }
+  .box :global(.otp-channel-label) {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  .box :global(.otp-channel-grid) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .box :global(.otp-choice) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 10px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .box :global(.otp-choice:has(input:checked)) {
+    border-color: #0b2545;
+    background: #eff6ff;
+    color: #0b2545;
+  }
+  .box :global(.otp-choice input) {
+    accent-color: #0b2545;
+    margin: 0;
+  }
+  @media (max-width: 480px) {
+    .box :global(.otp-channel-grid) {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>

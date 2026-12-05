@@ -98,14 +98,26 @@ export function rateLimit(key: string, max: number, windowMs: number): boolean {
 export async function createPasswordReset(
   email: string,
   origin: string,
-): Promise<{ success: boolean; devUrl?: string; devCode?: string; error?: string }> {
+  channel: OtpChannel = 'both',
+): Promise<{ success: boolean; devUrl?: string; devCode?: string; sentTo?: string; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { success: false, error: 'Email is required.' };
 
+  const wantEmail = channel === 'email' || channel === 'both';
+  const wantSms = channel === 'sms' || channel === 'both';
+
   // Checked before looking the account up, so the answer is the same whether or not the email exists.
-  if (isProduction() && !isMailConfigured() && !isSmsConfigured()) {
-    console.error('[Auth] Password reset requested but outgoing email/SMS is not set up.');
-    return { success: false, error: 'We cannot send emails right now. Please call or WhatsApp us and we will reset your password.' };
+  if (isProduction()) {
+    if (channel === 'email' && !isMailConfigured()) {
+      return { success: false, error: 'Email OTP is not configured right now. Please try SMS OTP or contact us.' };
+    }
+    if (channel === 'sms' && !isSmsConfigured()) {
+      return { success: false, error: 'SMS OTP is not configured right now. Please try Email (Gmail) OTP or contact us.' };
+    }
+    if (!isMailConfigured() && !isSmsConfigured()) {
+      console.error('[Auth] Password reset requested but outgoing email/SMS is not set up.');
+      return { success: false, error: 'We cannot send reset codes right now. Please call or WhatsApp us and we will reset your password.' };
+    }
   }
 
   const user = get<User>('SELECT id, email, name, phone, role, created_at FROM users WHERE lower(email) = ?', cleanEmail);
@@ -150,24 +162,38 @@ export async function createPasswordReset(
 
   // On the live site the link & OTP are only ever sent via email/SMS, never shown on screen (see devUrl/devCode below):
   // showing them would let anyone reset any account just by typing its email address.
-  const mailRes = await sendPasswordResetEmail({
-    to: user.email,
-    name: user.name,
-    resetUrl,
-    otpCode,
-  });
-  const smsSent = user.phone ? await sendOtpSms(user.phone, otpCode, 'password reset') : false;
-  const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
+  const mailRes = wantEmail
+    ? await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        resetUrl,
+        otpCode,
+      })
+    : { success: false, devMode: false };
+  const smsSent = wantSms && user.phone ? await sendOtpSms(user.phone, otpCode, 'password reset') : false;
+  const delivered = (wantEmail && mailRes.success && !mailRes.devMode) || smsSent;
 
   if (isProduction() && !delivered) {
-    return { success: false, error: 'We could not send the reset email or OTP. Please try again in a few minutes or contact us.' };
+    return {
+      success: false,
+      error:
+        channel === 'sms' && !user.phone
+          ? 'No mobile number is linked to this account. Please choose Email (Gmail) OTP.'
+          : 'We could not send the reset link or OTP. Please try again in a few minutes or contact us.',
+    };
   }
 
+  const sentParts = [
+    wantEmail && (mailRes.success || !isProduction()) ? maskEmail(user.email) : '',
+    smsSent || (wantSms && user.phone && !isProduction()) ? maskPhone(user.phone) : '',
+  ].filter(Boolean);
+
   return {
-    success: mailRes.success || smsSent,
-    devUrl: mailRes.devMode && !isProduction() ? resetUrl : undefined,
-    devCode: mailRes.devMode && !smsSent && !isProduction() ? otpCode : undefined,
-    error: mailRes.success || smsSent ? undefined : 'We could not send the email. Please try again in a few minutes or contact us.',
+    success: (wantEmail && mailRes.success) || smsSent || (!isProduction() && wantSms && Boolean(user.phone)),
+    devUrl: wantEmail && mailRes.devMode && !isProduction() ? resetUrl : undefined,
+    devCode: ((!wantEmail || mailRes.devMode) && !smsSent && !isProduction()) ? otpCode : undefined,
+    sentTo: sentParts.join(' and ') || maskEmail(user.email),
+    error: (wantEmail && mailRes.success) || smsSent ? undefined : 'We could not send the reset code. Please try again in a few minutes or contact us.',
   };
 }
 
@@ -247,16 +273,25 @@ function hashAuthOtp(purpose: 'register' | 'login' | 'reset', email: string, cod
   return createHash('sha256').update(`${purpose}:${email.trim().toLowerCase()}:${code.trim()}`).digest('hex');
 }
 
+export type OtpChannel = 'email' | 'sms' | 'both';
+
 export function maskEmail(email: string): string {
   const [u, dom] = email.trim().split('@');
   if (!dom) return email;
   return `${u.slice(0, 2)}${'*'.repeat(Math.max(1, u.length - 2))}@${dom}`;
 }
 
+export function maskPhone(phone: string): string {
+  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length < 4) return phone;
+  return `+91 ******${digits.slice(-4)}`;
+}
+
 export interface AuthOtpSendResult {
   ok: boolean;
   error?: string;
   sentTo?: string;
+  channel?: OtpChannel;
   devCode?: string;
 }
 
@@ -266,14 +301,11 @@ export async function sendAuthOtp(input: {
   name?: string;
   phone?: string;
   payload?: Record<string, unknown>;
+  channel?: OtpChannel;
   resend?: boolean;
 }): Promise<AuthOtpSendResult> {
   const cleanEmail = input.email.trim().toLowerCase();
   if (!cleanEmail) return { ok: false, error: 'Email is required.' };
-
-  if (isProduction() && !isMailConfigured() && !isSmsConfigured()) {
-    return { ok: false, error: 'Verification OTP cannot be sent right now because email/SMS is not configured.' };
-  }
 
   const existing = get<{
     phone: string;
@@ -304,8 +336,33 @@ export async function sendAuthOtp(input: {
     } catch {}
   }
 
+  const channel: OtpChannel =
+    input.channel ||
+    (payloadObj.channel === 'email' || payloadObj.channel === 'sms' || payloadObj.channel === 'both'
+      ? payloadObj.channel
+      : 'both');
+  payloadObj.channel = channel;
+
+  const wantEmail = channel === 'email' || channel === 'both';
+  const wantSms = channel === 'sms' || channel === 'both';
   const phone = (input.phone ?? existing?.phone ?? '').trim();
   const displayName = (input.name ?? (typeof payloadObj.name === 'string' ? payloadObj.name : '')).trim();
+
+  if (channel === 'sms' && phone.replace(/\D/g, '').length < 10) {
+    return { ok: false, error: 'A valid 10-digit mobile number is required for SMS OTP. Please choose Email (Gmail) OTP or update your mobile number.' };
+  }
+  if (isProduction()) {
+    if (channel === 'email' && !isMailConfigured()) {
+      return { ok: false, error: 'Email OTP is not configured right now. Please choose SMS OTP.' };
+    }
+    if (channel === 'sms' && !isSmsConfigured()) {
+      return { ok: false, error: 'SMS OTP is not configured right now. Please choose Email (Gmail) OTP.' };
+    }
+    if (!isMailConfigured() && !isSmsConfigured()) {
+      return { ok: false, error: 'Verification OTP cannot be sent right now because email/SMS is not configured.' };
+    }
+  }
+
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const codeHash = hashAuthOtp(input.purpose, cleanEmail, code);
 
@@ -322,27 +379,35 @@ export async function sendAuthOtp(input: {
     JSON.stringify(payloadObj),
   );
 
-  const mailRes = await sendAuthOtpEmail({
-    to: cleanEmail,
-    name: displayName,
-    code,
-    purpose: input.purpose,
-    minutes: AUTH_OTP_MINUTES,
-  });
-  const smsSent = phone ? await sendOtpSms(phone, code, input.purpose === 'register' ? 'registration' : 'login') : false;
-  const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
+  const mailRes = wantEmail
+    ? await sendAuthOtpEmail({
+        to: cleanEmail,
+        name: displayName,
+        code,
+        purpose: input.purpose,
+        minutes: AUTH_OTP_MINUTES,
+      })
+    : { success: false, devMode: false };
+  const smsSent = wantSms && phone ? await sendOtpSms(phone, code, input.purpose === 'register' ? 'registration' : 'login') : false;
+  const delivered = (wantEmail && mailRes.success && !mailRes.devMode) || smsSent;
 
   if (isProduction() && !delivered) {
-    return { ok: false, error: 'Could not deliver the OTP to your email or phone. Please check your details and try again.' };
+    return { ok: false, error: 'Could not deliver the OTP to your chosen channel. Please check your details or try the other OTP option.' };
   }
-  if (!mailRes.success && !smsSent) {
-    return { ok: false, error: 'Could not send OTP. Please try again in a minute.' };
+  if (!wantEmail && !smsSent && isProduction()) {
+    return { ok: false, error: 'Could not send SMS OTP. Please try Email (Gmail) OTP.' };
   }
+
+  const sentParts = [
+    wantEmail && (mailRes.success || !isProduction()) ? maskEmail(cleanEmail) : '',
+    smsSent || (wantSms && phone && !isProduction()) ? maskPhone(phone) : '',
+  ].filter(Boolean);
 
   return {
     ok: true,
-    sentTo: maskEmail(cleanEmail),
-    devCode: mailRes.devMode && !smsSent && !isProduction() ? code : undefined,
+    channel,
+    sentTo: sentParts.join(' and ') || maskEmail(cleanEmail),
+    devCode: ((!wantEmail || mailRes.devMode) && !smsSent && !isProduction()) ? code : undefined,
   };
 }
 

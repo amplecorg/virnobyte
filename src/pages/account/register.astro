@@ -2,8 +2,9 @@
 import Auth from '@/layouts/Auth.astro';
 import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
-import { createSession, maskEmail, rateLimit, registerCustomerWithHash, sendAuthOtp, verifyAuthOtp } from '@/lib/auth';
+import { createSession, maskEmail, rateLimit, registerCustomerWithHash, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
 import { hashPassword } from '@/lib/password';
+import { validateEmailStrict, validateIndianPhone } from '@/lib/validation';
 import { get } from '@/lib/db';
 import { planById } from '@/lib/data';
 
@@ -17,6 +18,7 @@ const errors: Record<string, string> = {};
 const values = { name: '', email: '', phone: '' };
 let otpStep = false;
 let otp = '';
+let otpChannel: OtpChannel = 'both';
 let sentTo = '';
 let devCode: string | undefined = undefined;
 let infoMsg = '';
@@ -24,7 +26,9 @@ let infoMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? 'start');
-  values.email = String(form.get('email') ?? '').trim();
+  const rawCh = String(form.get('otpChannel') ?? 'both');
+  otpChannel = rawCh === 'email' || rawCh === 'sms' ? rawCh : 'both';
+  values.email = String(form.get('email') ?? '').trim().toLowerCase();
 
   if (action === 'verify') {
     otpStep = true;
@@ -55,7 +59,7 @@ if (Astro.request.method === 'POST') {
   } else if (action === 'resend') {
     otpStep = true;
     sentTo = maskEmail(values.email);
-    const res = await sendAuthOtp({ purpose: 'register', email: values.email, resend: true });
+    const res = await sendAuthOtp({ purpose: 'register', email: values.email, channel: otpChannel, resend: true });
     if (!res.ok) {
       errors.form = res.error || 'Could not resend OTP.';
     } else {
@@ -68,10 +72,26 @@ if (Astro.request.method === 'POST') {
     values.phone = String(form.get('phone') ?? '').trim();
     const password = String(form.get('password') ?? '');
 
-    if (!values.name) errors.name = 'Enter your name as it should appear on your card.';
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values.email)) errors.email = 'Enter an email address like name@example.com.';
-    else if (get('SELECT 1 FROM users WHERE email = ?', values.email)) errors.email = 'An account with this email already exists. Sign in instead.';
-    if (!/^[+]?[0-9 ()-]{10,16}$/.test(values.phone)) errors.phone = 'Enter a 10-digit mobile number, e.g. 98765 43210.';
+    if (!values.name || values.name.length < 2) errors.name = 'Enter your full name (at least 2 characters).';
+
+    const emailCheck = await validateEmailStrict(values.email, true);
+    if (!emailCheck.ok) errors.email = emailCheck.error;
+    else {
+      values.email = emailCheck.email;
+      if (get('SELECT 1 FROM users WHERE email = ?', values.email)) {
+        errors.email = 'An account with this email already exists. Sign in instead.';
+      }
+    }
+
+    const phoneCheck = validateIndianPhone(values.phone);
+    if (!phoneCheck.ok) errors.phone = phoneCheck.error;
+    else {
+      values.phone = phoneCheck.phone;
+      if (get('SELECT 1 FROM users WHERE phone = ?', values.phone)) {
+        errors.phone = 'An account with this mobile number already exists. Sign in instead.';
+      }
+    }
+
     if (password.length < 8) errors.password = 'Use at least 8 characters.';
     if (!rateLimit(`reg:${Astro.clientAddress}`, 5, 60 * 60_000)) errors.form = 'Too many accounts created from this connection. Please call us.';
 
@@ -81,6 +101,7 @@ if (Astro.request.method === 'POST') {
         email: values.email,
         name: values.name,
         phone: values.phone,
+        channel: otpChannel,
         payload: {
           name: values.name,
           email: values.email,
@@ -146,6 +167,14 @@ if (Astro.request.method === 'POST') {
       <form method="post" style="margin-top: 0.75rem;">
         <input type="hidden" name="action" value="resend" />
         <input type="hidden" name="email" value={values.email} />
+        <div class="otp-channel" style="margin-bottom: 0.5rem;">
+          <span class="otp-channel-label">Resend OTP via</span>
+          <div class="otp-channel-grid">
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+          </div>
+        </div>
         <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button>
       </form>
       <p class="small muted" style="margin-top: 1rem;">
@@ -158,9 +187,17 @@ if (Astro.request.method === 'POST') {
       <form method="post" novalidate>
         <input type="hidden" name="action" value="start" />
         <Field label="Full name" name="name" required autocomplete="name" value={values.name} error={errors.name} hint="Your full name for delivery." />
-        <Field label="Email" name="email" type="email" required autocomplete="email" value={values.email} error={errors.email} />
-        <Field label="Mobile number" name="phone" type="tel" required autocomplete="tel" inputmode="tel" value={values.phone} error={errors.phone} />
+        <Field label="Email (Gmail)" name="email" type="email" required autocomplete="email" value={values.email} error={errors.email} />
+        <Field label="Mobile number" name="phone" type="tel" required autocomplete="tel" inputmode="tel" value={values.phone} error={errors.phone} hint="10-digit Indian mobile number." />
         <Field label="Password" name="password" type="password" required autocomplete="new-password" minlength={8} error={errors.password} hint="At least 8 characters." />
+        <div class="otp-channel">
+          <span class="otp-channel-label">Send verification OTP via</span>
+          <div class="otp-channel-grid">
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+          </div>
+        </div>
         <button class="btn btn--block" type="submit">{plan ? `Send OTP & continue` : isCheckout ? 'Send OTP & Proceed to Checkout' : 'Send OTP & Create account'}</button>
       </form>
     </>
