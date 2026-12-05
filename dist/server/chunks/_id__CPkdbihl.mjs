@@ -7,7 +7,7 @@ import { i as payoutSummary, t as inr } from "./invoices_BpX3uiuQ.mjs";
 import { _ as setStock, c as confirmSourceStock, h as removeStockRow, i as USABLE_SQL, x as syncProducts } from "./stock_Dyd7EnSS.mjs";
 import { c as setVendorPassword, d as validateVendorSlug, i as generateVendorSlug, o as reviewSeller, r as enablePortal, s as revokePortal } from "./vendor_CzHM7gX_.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when, t as ago } from "./format_DKM6ep4K.mjs";
 import { t as mailApplicationDecision } from "./marketplace-mail_Dui76wHJ.mjs";

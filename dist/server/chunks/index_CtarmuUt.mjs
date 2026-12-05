@@ -5,7 +5,7 @@ import { n as all } from "./db_Dc1NU4Pr.mjs";
 import { s as num } from "./format_6aaLy6w7.mjs";
 import { i as USABLE_SQL } from "./stock_Dyd7EnSS.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { t as ago } from "./format_DKM6ep4K.mjs";
 //#region src/pages/admin/inventory/sources/index.astro

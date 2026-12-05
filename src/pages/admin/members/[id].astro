@@ -4,14 +4,14 @@ import Field from '@/components/Field.astro';
 import MembershipCard from '@/components/MembershipCard.astro';
 import { get, run, all } from '@/lib/db';
 import { plans, currentMembership, coinBalance, coinHistory, addCoins, activateMembership, nextCardNumber, type Membership } from '@/lib/data';
-import { setPassword } from '@/lib/auth';
+import { createPasswordReset, setPassword, siteOrigin } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { formatDate, num } from '@/lib/format';
 
 const uid = Number(Astro.params.id);
 const admin = Astro.locals.user!;
 const s = getSettings();
-let member = get<any>("SELECT * FROM users WHERE id = ? AND role = 'customer'", uid);
+let member = get<any>('SELECT * FROM users WHERE id = ?', uid);
 if (!member) return Astro.redirect('/admin/members');
 
 let flash = '';
@@ -37,6 +37,14 @@ if (Astro.request.method === 'POST') {
         if (str('password').length < 8) throw new Error('Use at least 8 characters.');
         setPassword(uid, str('password'));
         flash = 'Password changed. The member has been signed out of other devices.';
+        break;
+      }
+      case 'send_reset': {
+        const res = await createPasswordReset(member.email, siteOrigin(Astro));
+        if (!res.success) throw new Error(res.error || 'Could not send password reset email.');
+        flash = res.devUrl
+          ? `Password reset generated (dev link: ${res.devUrl}${res.devCode ? `, OTP: ${res.devCode}` : ''}).`
+          : `Password reset link and 6-digit OTP sent to ${member.email}.`;
         break;
       }
       case 'issue': {
@@ -82,6 +90,7 @@ if (Astro.request.method === 'POST') {
         break;
       }
       case 'delete': {
+        if (member.role === 'admin') throw new Error('Admin accounts cannot be deleted.');
         // Customer records are kept permanently once they have any order, membership or coin history.
         const history = get<{ n: number }>(
           `SELECT (SELECT COUNT(*) FROM orders WHERE user_id = ?) + (SELECT COUNT(*) FROM memberships WHERE user_id = ?) + (SELECT COUNT(*) FROM coin_ledger WHERE user_id = ?) AS n`,
@@ -103,6 +112,11 @@ const m = currentMembership(uid);
 const cards = all<Membership & { plan: string }>('SELECT m.*, p.name AS plan FROM memberships m JOIN plans p ON p.id = m.plan_id WHERE user_id = ? ORDER BY id DESC', uid);
 const balance = coinBalance(uid);
 const ledger = coinHistory(uid, 200);
+const userOrders = all<{ id: number; order_id: string; order_status: string; payment_status: string; total_amount: number; created_at: string }>(
+  'SELECT id, order_id, order_status, payment_status, total_amount, created_at FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 100',
+  uid,
+);
+const activeSessions = get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > datetime('now')", uid)?.n ?? 0;
 const created = Astro.url.searchParams.get('created');
 const planOpts = planList.map((p) => ({ value: String(p.id), label: `${p.name}${p.active ? '' : ' (not on sale)'}` }));
 ---
@@ -110,9 +124,15 @@ const planOpts = planList.map((p) => ({ value: String(p.id), label: `${p.name}${
 <Admin title={member.name} active="members">
   <div class="page-head">
     <div>
-      <a href="/admin/members" class="back-btn">Members</a>
-      <h1>{member.name}</h1>
-      <p>Member since {formatDate(member.created_at)} · {member.phone} · {member.email}</p>
+      <a href="/admin/members" class="back-btn">Users &amp; members</a>
+      <h1>{member.name} <code class="small" style="font-size:0.85rem;font-weight:600;vertical-align:middle">#{member.id}</code></h1>
+      <p>
+        {member.role === 'admin' ? 'Admin' : 'Customer'} &middot;
+        Joined {formatDate(member.created_at)} &middot;
+        {member.phone || 'No phone'} &middot;
+        {member.email} &middot;
+        {member.google_sub ? 'Google Sign-In' : 'Email / OTP'}
+      </p>
     </div>
   </div>
 
@@ -235,7 +255,46 @@ const planOpts = planList.map((p) => ({ value: String(p.id), label: `${p.name}${
       }
 
       <section class="panel">
-        <h2 style="margin-bottom:12px">Member details</h2>
+        <div class="panel-head">
+          <h2>Orders ({num(userOrders.length)})</h2>
+        </div>
+        {
+          userOrders.length > 0 ? (
+            <div class="table-wrap">
+              <table class="tbl">
+                <thead><tr><th scope="col">Order ID</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Payment</th><th scope="col" class="num">Total</th></tr></thead>
+                <tbody>
+                  {userOrders.map((o) => (
+                    <tr>
+                      <td><a class="row-link" href={`/admin/r/orders/${o.id}`}><code>{o.order_id}</code></a></td>
+                      <td>{formatDate(o.created_at)}</td>
+                      <td><span class="pill">{o.order_status}</span></td>
+                      <td><span class="small muted">{o.payment_status}</span></td>
+                      <td class="num">₹{num(o.total_amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="small muted">No orders placed by this user yet.</p>
+          )
+        }
+      </section>
+
+      <section class="panel">
+        <h2 style="margin-bottom:12px">User credentials &amp; account details</h2>
+        <dl class="kv" style="margin-bottom:16px">
+          <dt>User ID</dt><dd><code>#{member.id}</code></dd>
+          <dt>Role</dt><dd><span class="pill">{member.role}</span></dd>
+          <dt>Login Email</dt><dd><code>{member.email}</code></dd>
+          <dt>Mobile / Phone</dt><dd><code>{member.phone || '—'}</code></dd>
+          <dt>Sign-in method</dt><dd>{member.google_sub ? 'Google Sign-In' : 'Email / OTP'}</dd>
+          <dt>Google Sub ID</dt><dd><code>{member.google_sub || '—'}</code></dd>
+          <dt>Password</dt><dd>{member.password_hash ? 'Set (encrypted — cannot be viewed in plain text)' : 'Not set'}</dd>
+          <dt>Active sessions</dt><dd>{num(activeSessions)}</dd>
+          <dt>Joined</dt><dd>{formatDate(member.created_at) || '—'}</dd>
+        </dl>
         <form method="post">
           <input type="hidden" name="_action" value="profile" />
           <div class="form-grid">
@@ -247,8 +306,12 @@ const planOpts = planList.map((p) => ({ value: String(p.id), label: `${p.name}${
         </form>
         <form method="post" class="inline-form" style="margin-top:20px">
           <input type="hidden" name="_action" value="password" />
-          <Field label="New password" name="password" type="text" minlength={8} hint="For customers who forgot theirs." />
+          <Field label="Set new password" name="password" type="text" minlength={8} hint="Directly sets a new password (min 8 chars) and signs out other sessions." />
           <button class="btn btn--ghost" type="submit">Set password</button>
+        </form>
+        <form method="post" style="margin-top:12px">
+          <input type="hidden" name="_action" value="send_reset" />
+          <button class="btn btn--ghost" type="submit">Send password reset link &amp; OTP to {member.email}</button>
         </form>
       </section>
 

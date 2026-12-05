@@ -3,12 +3,12 @@ import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { i as get, n as all, s as run } from "./db_Dc1NU4Pr.mjs";
 import { n as getSettings } from "./settings_CBhaHRct.mjs";
-import { d as setPassword } from "./auth_Cf4hQREy.mjs";
+import { d as setPassword, f as siteOrigin, n as createPasswordReset } from "./auth_Cf4hQREy.mjs";
 import { a as coinBalance, g as plans, n as activateMembership, o as coinHistory, p as nextCardNumber, r as addCoins, s as currentMembership } from "./data_agWJeutG.mjs";
 import { r as formatDate, s as num } from "./format_6aaLy6w7.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
 import { t as $$MembershipCard } from "./MembershipCard_D75aTe4u.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 //#region src/pages/admin/members/[id].astro
 var _id__exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Id,
@@ -22,7 +22,7 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 	const uid = Number(Astro.params.id);
 	const admin = Astro.locals.user;
 	const s = getSettings();
-	let member = get("SELECT * FROM users WHERE id = ? AND role = 'customer'", uid);
+	let member = get("SELECT * FROM users WHERE id = ?", uid);
 	if (!member) return Astro.redirect("/admin/members");
 	let flash = "";
 	let error = "";
@@ -47,6 +47,12 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 					setPassword(uid, str("password"));
 					flash = "Password changed. The member has been signed out of other devices.";
 					break;
+				case "send_reset": {
+					const res = await createPasswordReset(member.email, siteOrigin(Astro));
+					if (!res.success) throw new Error(res.error || "Could not send password reset email.");
+					flash = res.devUrl ? `Password reset generated (dev link: ${res.devUrl}${res.devCode ? `, OTP: ${res.devCode}` : ""}).` : `Password reset link and 6-digit OTP sent to ${member.email}.`;
+					break;
+				}
 				case "issue": {
 					const planId = Number(f.get("plan_id"));
 					if (!planId) throw new Error("Choose a plan.");
@@ -90,6 +96,7 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 					break;
 				}
 				case "delete":
+					if (member.role === "admin") throw new Error("Admin accounts cannot be deleted.");
 					if ((get(`SELECT (SELECT COUNT(*) FROM orders WHERE user_id = ?) + (SELECT COUNT(*) FROM memberships WHERE user_id = ?) + (SELECT COUNT(*) FROM coin_ledger WHERE user_id = ?) AS n`, uid, uid, uid)?.n ?? 0) > 0) throw new Error("This customer has orders, memberships or coin history, so their record is kept permanently. Reset their password instead if needed.");
 					run("DELETE FROM users WHERE id = ?", uid);
 					return Astro.redirect("/admin/members", 303);
@@ -104,6 +111,8 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 	const cards = all("SELECT m.*, p.name AS plan FROM memberships m JOIN plans p ON p.id = m.plan_id WHERE user_id = ? ORDER BY id DESC", uid);
 	const balance = coinBalance(uid);
 	const ledger = coinHistory(uid, 200);
+	const userOrders = all("SELECT id, order_id, order_status, payment_status, total_amount, created_at FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 100", uid);
+	const activeSessions = get("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > datetime('now')", uid)?.n ?? 0;
 	const created = Astro.url.searchParams.get("created");
 	const planOpts = planList.map((p) => ({
 		value: String(p.id),
@@ -112,7 +121,11 @@ var $$Id = createComponent(async ($$result, $$props, $$slots) => {
 	return renderTemplate`${renderComponent($$result, "Admin", $$Admin, {
 		"title": member.name,
 		"active": "members"
-	}, { "default": ($$result) => renderTemplate` ${maybeRenderHead($$result)}<div class="page-head"> <div> <a href="/admin/members" class="back-btn">Members</a> <h1>${member.name}</h1> <p>Member since ${formatDate(member.created_at)} · ${member.phone} · ${member.email}</p> </div> </div> ${created && renderTemplate`<p class="alert alert--ok" role="status" style="margin-bottom:14px">Member created.${tmpPw && renderTemplate`${renderComponent($$result, "Fragment", Fragment, {}, { "default": ($$result) => renderTemplate` Temporary password: <code>${tmpPw}</code> — share it with the customer now; it will not be shown again.` })}`}</p>`}${flash && renderTemplate`<p class="alert alert--ok" role="status" style="margin-bottom:14px">${flash}</p>`}${error && renderTemplate`<p class="alert alert--error" role="alert" style="margin-bottom:14px">${error}</p>`}<div class="split-2"> <div> ${m ? renderTemplate`<section class="panel"> <div class="panel-head"> <h2>Membership card</h2> <span${addAttribute(["pill", m.status], "class:list")}>${m.status}</span> </div> ${m.status === "pending" && renderTemplate`<form method="post" class="inline-form" style="margin-bottom:16px"> <input type="hidden" name="_action" value="activate"> <input type="hidden" name="membership_id"${addAttribute(m.id, "value")}> ${renderComponent($$result, "Field", $$Field, {
+	}, { "default": ($$result) => renderTemplate` ${maybeRenderHead($$result)}<div class="page-head"> <div> <a href="/admin/members" class="back-btn">Users &amp; members</a> <h1>${member.name} <code class="small" style="font-size:0.85rem;font-weight:600;vertical-align:middle">#${member.id}</code></h1> <p> ${member.role === "admin" ? "Admin" : "Customer"} &middot;
+        Joined ${formatDate(member.created_at)} &middot;
+${member.phone || "No phone"} &middot;
+${member.email} &middot;
+${member.google_sub ? "Google Sign-In" : "Email / OTP"} </p> </div> </div> ${created && renderTemplate`<p class="alert alert--ok" role="status" style="margin-bottom:14px">Member created.${tmpPw && renderTemplate`${renderComponent($$result, "Fragment", Fragment, {}, { "default": ($$result) => renderTemplate` Temporary password: <code>${tmpPw}</code> — share it with the customer now; it will not be shown again.` })}`}</p>`}${flash && renderTemplate`<p class="alert alert--ok" role="status" style="margin-bottom:14px">${flash}</p>`}${error && renderTemplate`<p class="alert alert--error" role="alert" style="margin-bottom:14px">${error}</p>`}<div class="split-2"> <div> ${m ? renderTemplate`<section class="panel"> <div class="panel-head"> <h2>Membership card</h2> <span${addAttribute(["pill", m.status], "class:list")}>${m.status}</span> </div> ${m.status === "pending" && renderTemplate`<form method="post" class="inline-form" style="margin-bottom:16px"> <input type="hidden" name="_action" value="activate"> <input type="hidden" name="membership_id"${addAttribute(m.id, "value")}> ${renderComponent($$result, "Field", $$Field, {
 		"label": "Start date",
 		"name": "start_date",
 		"type": "date",
@@ -201,7 +214,7 @@ Record a doorstep visit (${Math.max(0, m.plan.doorstep_visits - m.visits_used)} 
 		"name": "reason",
 		"required": true,
 		"placeholder": "e.g. Redeemed on invoice #1042"
-	})} <button class="btn" type="submit">Apply</button> </form> ${ledger.length > 0 && renderTemplate`<div class="table-wrap" style="margin-top:16px"> <table class="tbl"> <thead><tr><th scope="col">Date</th><th scope="col">Reason</th><th scope="col" class="num">Coins</th></tr></thead> <tbody> ${ledger.map((l) => renderTemplate`<tr> <td>${formatDate(l.created_at)}</td> <td>${l.reason}</td> <td class="num"${addAttribute(`color:var(${l.delta > 0 ? "--ok" : "--danger"});font-weight:700`, "style")}>${l.delta > 0 ? "+" : "−"}${num(Math.abs(l.delta))}</td> </tr>`)} </tbody> </table> </div>`} </section> ${cards.length > 1 && renderTemplate`<section class="panel"> <h2 style="margin-bottom:12px">Card history</h2> <table class="tbl"> <thead><tr><th scope="col">Card</th><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Valid</th></tr></thead> <tbody> ${cards.map((c) => renderTemplate`<tr><td><code>${c.card_number}</code></td><td>${c.plan}</td><td><span${addAttribute(["pill", c.status], "class:list")}>${c.status}</span></td><td>${formatDate(c.start_date)} – ${formatDate(c.end_date)}</td></tr>`)} </tbody> </table> </section>`} <section class="panel"> <h2 style="margin-bottom:12px">Member details</h2> <form method="post"> <input type="hidden" name="_action" value="profile"> <div class="form-grid"> ${renderComponent($$result, "Field", $$Field, {
+	})} <button class="btn" type="submit">Apply</button> </form> ${ledger.length > 0 && renderTemplate`<div class="table-wrap" style="margin-top:16px"> <table class="tbl"> <thead><tr><th scope="col">Date</th><th scope="col">Reason</th><th scope="col" class="num">Coins</th></tr></thead> <tbody> ${ledger.map((l) => renderTemplate`<tr> <td>${formatDate(l.created_at)}</td> <td>${l.reason}</td> <td class="num"${addAttribute(`color:var(${l.delta > 0 ? "--ok" : "--danger"});font-weight:700`, "style")}>${l.delta > 0 ? "+" : "−"}${num(Math.abs(l.delta))}</td> </tr>`)} </tbody> </table> </div>`} </section> ${cards.length > 1 && renderTemplate`<section class="panel"> <h2 style="margin-bottom:12px">Card history</h2> <table class="tbl"> <thead><tr><th scope="col">Card</th><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Valid</th></tr></thead> <tbody> ${cards.map((c) => renderTemplate`<tr><td><code>${c.card_number}</code></td><td>${c.plan}</td><td><span${addAttribute(["pill", c.status], "class:list")}>${c.status}</span></td><td>${formatDate(c.start_date)} – ${formatDate(c.end_date)}</td></tr>`)} </tbody> </table> </section>`} <section class="panel"> <div class="panel-head"> <h2>Orders (${num(userOrders.length)})</h2> </div> ${userOrders.length > 0 ? renderTemplate`<div class="table-wrap"> <table class="tbl"> <thead><tr><th scope="col">Order ID</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Payment</th><th scope="col" class="num">Total</th></tr></thead> <tbody> ${userOrders.map((o) => renderTemplate`<tr> <td><a class="row-link"${addAttribute(`/admin/r/orders/${o.id}`, "href")}><code>${o.order_id}</code></a></td> <td>${formatDate(o.created_at)}</td> <td><span class="pill">${o.order_status}</span></td> <td><span class="small muted">${o.payment_status}</span></td> <td class="num">₹${num(o.total_amount)}</td> </tr>`)} </tbody> </table> </div>` : renderTemplate`<p class="small muted">No orders placed by this user yet.</p>`} </section> <section class="panel"> <h2 style="margin-bottom:12px">User credentials &amp; account details</h2> <dl class="kv" style="margin-bottom:16px"> <dt>User ID</dt><dd><code>#${member.id}</code></dd> <dt>Role</dt><dd><span class="pill">${member.role}</span></dd> <dt>Login Email</dt><dd><code>${member.email}</code></dd> <dt>Mobile / Phone</dt><dd><code>${member.phone || "—"}</code></dd> <dt>Sign-in method</dt><dd>${member.google_sub ? "Google Sign-In" : "Email / OTP"}</dd> <dt>Google Sub ID</dt><dd><code>${member.google_sub || "—"}</code></dd> <dt>Password</dt><dd>${member.password_hash ? "Set (encrypted — cannot be viewed in plain text)" : "Not set"}</dd> <dt>Active sessions</dt><dd>${num(activeSessions)}</dd> <dt>Joined</dt><dd>${formatDate(member.created_at) || "—"}</dd> </dl> <form method="post"> <input type="hidden" name="_action" value="profile"> <div class="form-grid"> ${renderComponent($$result, "Field", $$Field, {
 		"class": "half",
 		"label": "Name on card",
 		"name": "name",
@@ -220,12 +233,12 @@ Record a doorstep visit (${Math.max(0, m.plan.doorstep_visits - m.visits_used)} 
 		"required": true,
 		"value": member.email
 	})} </div> <button class="btn" type="submit" style="margin-top:14px">Save details</button> </form> <form method="post" class="inline-form" style="margin-top:20px"> <input type="hidden" name="_action" value="password"> ${renderComponent($$result, "Field", $$Field, {
-		"label": "New password",
+		"label": "Set new password",
 		"name": "password",
 		"type": "text",
 		"minlength": 8,
-		"hint": "For customers who forgot theirs."
-	})} <button class="btn btn--ghost" type="submit">Set password</button> </form> </section> <form method="post" data-confirm="Delete this member? Only allowed for accounts with no orders, memberships or coin history." style="margin-top:16px"> <input type="hidden" name="_action" value="delete"> <button class="btn btn--danger" type="submit">Delete member</button> </form> </div> <aside class="sticky-col"> <div class="panel"> <h2 style="margin-bottom:12px">Card as the member sees it</h2> ${m ? renderTemplate`${renderComponent($$result, "MembershipCard", $$MembershipCard, {
+		"hint": "Directly sets a new password (min 8 chars) and signs out other sessions."
+	})} <button class="btn btn--ghost" type="submit">Set password</button> </form> <form method="post" style="margin-top:12px"> <input type="hidden" name="_action" value="send_reset"> <button class="btn btn--ghost" type="submit">Send password reset link &amp; OTP to ${member.email}</button> </form> </section> <form method="post" data-confirm="Delete this member? Only allowed for accounts with no orders, memberships or coin history." style="margin-top:16px"> <input type="hidden" name="_action" value="delete"> <button class="btn btn--danger" type="submit">Delete member</button> </form> </div> <aside class="sticky-col"> <div class="panel"> <h2 style="margin-bottom:12px">Card as the member sees it</h2> ${m ? renderTemplate`${renderComponent($$result, "MembershipCard", $$MembershipCard, {
 		"planName": m.plan.name,
 		"from": m.plan.card_from,
 		"to": m.plan.card_to,

@@ -3,7 +3,7 @@ import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { n as all } from "./db_Dc1NU4Pr.mjs";
 import { a as setPayout, o as vendorInvoice, s as vendorInvoices, t as inr } from "./invoices_BpX3uiuQ.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 import { t as $$SupplyInvoice } from "./SupplyInvoice_BPQL8ueq.mjs";

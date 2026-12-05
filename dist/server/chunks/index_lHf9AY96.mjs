@@ -4,7 +4,7 @@ import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { i as get, n as all } from "./db_Dc1NU4Pr.mjs";
 import { n as getSettings } from "./settings_CBhaHRct.mjs";
 import { r as formatDate, s as num } from "./format_6aaLy6w7.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 //#region src/pages/admin/index.astro
 var admin_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

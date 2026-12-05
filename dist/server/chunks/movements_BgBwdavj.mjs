@@ -2,7 +2,7 @@ import { t as __exportAll } from "./rolldown-runtime_8H4AJuhK.mjs";
 import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { n as all } from "./db_Dc1NU4Pr.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 //#region src/pages/admin/inventory/movements.astro

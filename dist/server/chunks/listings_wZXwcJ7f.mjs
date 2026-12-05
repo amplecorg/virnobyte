@@ -5,7 +5,7 @@ import { i as get, l as txImmediate, r as db } from "./db_Dc1NU4Pr.mjs";
 import { u as slugify } from "./format_6aaLy6w7.mjs";
 import { _ as setStock, v as setTracking } from "./stock_Dyd7EnSS.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 import { a as listingRequests, i as listingRequest, n as catalogCategories } from "./seller_B2tCJTVQ.mjs";

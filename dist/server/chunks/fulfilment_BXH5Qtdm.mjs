@@ -3,7 +3,7 @@ import { A as renderTemplate, N as addAttribute, V as createAstro, j as maybeRen
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { n as all } from "./db_Dc1NU4Pr.mjs";
 import { b as stockBySource, n as STATUS_LABEL, t as ALLOCATION_SELECT, u as fulfil } from "./stock_Dyd7EnSS.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 //#region src/pages/admin/inventory/fulfilment.astro

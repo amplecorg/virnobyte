@@ -36,7 +36,7 @@ var $$Admin = createComponent(($$result, $$props, $$slots) => {
 			items: [
 				{
 					href: "/admin/members",
-					label: "Members & coins",
+					label: "Users, members & coins",
 					key: "members",
 					icon: "users",
 					badge: pending

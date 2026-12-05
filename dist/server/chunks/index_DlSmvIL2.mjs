@@ -5,7 +5,7 @@ import { a as inr, r as formatDate } from "./format_6aaLy6w7.mjs";
 import { y as shippingSummaries } from "./stock_Dyd7EnSS.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
 /* empty css                    */
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$FilterBar } from "./FilterBar_Z0B8yZID.mjs";
 import { t as RESOURCES } from "./resources_DQLVBe6U.mjs";
 import { a as readFilters, n as filterOptions, r as listRows, t as LIST_LIMIT } from "./forms_Bdl-0aEM.mjs";

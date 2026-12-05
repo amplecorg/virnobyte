@@ -9,7 +9,7 @@ import { t as activatePaidMembership } from "./membership-checkout_C7wrGHhz.mjs"
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
 /* empty css                    */
 import { t as $$MembershipCard } from "./MembershipCard_D75aTe4u.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 import { t as $$AdminField } from "./AdminField_CO5I6iQi.mjs";
 import { t as RESOURCES } from "./resources_DQLVBe6U.mjs";

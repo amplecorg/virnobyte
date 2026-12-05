@@ -1,10 +1,10 @@
 import { t as __exportAll } from "./rolldown-runtime_8H4AJuhK.mjs";
-import { A as renderTemplate, N as addAttribute, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
+import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { i as get, n as all } from "./db_Dc1NU4Pr.mjs";
 import { i as groupCardNumber, r as formatDate, s as num } from "./format_6aaLy6w7.mjs";
 import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$FilterBar } from "./FilterBar_Z0B8yZID.mjs";
 //#region src/pages/admin/members/index.astro
 var members_exports = /* @__PURE__ */ __exportAll({
@@ -18,6 +18,7 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 	Astro.self = $$Index;
 	const sp = Astro.url.searchParams;
 	const q = sp.get("q")?.trim() ?? "";
+	const role = sp.get("role") ?? "all";
 	const status = sp.get("status") ?? "";
 	const plan = sp.get("plan") ?? "";
 	const expiring = sp.get("expiring") ?? "";
@@ -30,11 +31,17 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 	const coinsFrom = sp.get("coins_from") ?? "";
 	const coinsTo = sp.get("coins_to") ?? "";
 	const COINS = "COALESCE((SELECT SUM(delta) FROM coin_ledger c WHERE c.user_id = u.id), 0)";
+	const ORDERS_COUNT = "(SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id)";
+	const ORDERS_TOTAL = "COALESCE((SELECT SUM(total_amount) FROM orders o WHERE o.user_id = u.id AND o.order_status != 'CANCELLED'), 0)";
 	const params = [];
-	const where = ["u.role = 'customer'"];
+	const where = ["1 = 1"];
+	if (role === "customer" || role === "admin") {
+		where.push("u.role = ?");
+		params.push(role);
+	}
 	if (q) {
-		where.push("(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR m.card_number LIKE ?)");
-		params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q.replace(/\s/g, "")}%`);
+		where.push("(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR m.card_number LIKE ? OR CAST(u.id AS TEXT) = ?)");
+		params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q.replace(/\s/g, "")}%`, q.replace(/^#/, ""));
 	}
 	if (status === "none") where.push("m.id IS NULL");
 	else if (status) {
@@ -113,9 +120,11 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
      ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC LIMIT 1)
    LEFT JOIN plans p ON p.id = m.plan_id
    WHERE ${where.join(" AND ")}`;
-	const rows = all(`SELECT u.id, u.name, u.email, u.phone, u.created_at,
+	const rows = all(`SELECT u.id, u.name, u.email, u.phone, u.role, u.google_sub, u.created_at,
           m.card_number, m.status, m.end_date, p.name AS plan,
-          ${COINS} AS coins
+          ${COINS} AS coins,
+          ${ORDERS_COUNT} AS orders_count,
+          ${ORDERS_TOTAL} AS orders_total
    ${FROM}
    ORDER BY ${orderSql}
    LIMIT 500`, ...params);
@@ -123,7 +132,31 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 		n: rows.length,
 		coins: 0
 	};
+	const totals = get("SELECT COUNT(*) AS total, SUM(CASE WHEN role = 'customer' THEN 1 ELSE 0 END) AS customers, SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins FROM users") ?? {
+		total: 0,
+		customers: 0,
+		admins: 0
+	};
 	const FILTERS = [
+		{
+			type: "select",
+			name: "role",
+			label: "Role",
+			resolvedOptions: [
+				{
+					value: "all",
+					label: "All users"
+				},
+				{
+					value: "customer",
+					label: "Customers only"
+				},
+				{
+					value: "admin",
+					label: "Admins only"
+				}
+			]
+		},
 		{
 			type: "select",
 			name: "status",
@@ -201,6 +234,7 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 		}
 	];
 	const values = Object.fromEntries([
+		"role",
 		"status",
 		"plan",
 		"expiring",
@@ -212,20 +246,21 @@ var $$Index = createComponent(($$result, $$props, $$slots) => {
 		"coins_to"
 	].map((k) => [k, sp.get(k) ?? ""]).filter(([, v]) => v));
 	return renderTemplate`${renderComponent($$result, "Admin", $$Admin, {
-		"title": "Members & coins",
+		"title": "Users, members & coins",
 		"active": "members"
-	}, { "default": ($$result) => renderTemplate` ${maybeRenderHead($$result)}<div class="page-head"> <div> <h1>Members & coins</h1> <p>Issue and activate membership cards, adjust coin balances and track doorstep visits.</p> </div> <a class="btn" href="/admin/members/new">${renderComponent($$result, "Icon", $$Icon, { "name": "plus" })} Add member</a> </div> ${renderComponent($$result, "FilterBar", $$FilterBar, {
+	}, { "default": ($$result) => renderTemplate` ${maybeRenderHead($$result)}<div class="page-head"> <div> <h1>Users, members &amp; coins</h1> <p>View all registered user accounts, issue and activate membership cards, adjust coin balances, and track orders.</p> </div> <a class="btn" href="/admin/members/new">${renderComponent($$result, "Icon", $$Icon, { "name": "plus" })} Add member</a> </div> ${renderComponent($$result, "FilterBar", $$FilterBar, {
 		"filters": FILTERS,
 		"values": values,
 		"q": q,
-		"searchPlaceholder": "Name, phone, email or card number",
+		"searchPlaceholder": "ID, name, phone, email or card number",
 		"sorts": SORTS,
 		"sort": sort,
 		"count": summary.n,
 		"shown": Math.min(summary.n, 500),
-		"noun": "members",
-		"one": "member"
-	})} <p class="small muted" style="margin:-6px 0 12px">Coins held by these members: <strong>${num(summary.coins)}</strong></p> <div class="table-wrap"> ${rows.length ? renderTemplate`<table class="tbl"> <thead> <tr> <th scope="col">Member</th> <th scope="col">Phone</th> <th scope="col">Card</th> <th scope="col">Plan</th> <th scope="col">Status</th> <th scope="col">Valid until</th> <th scope="col" class="num">Coins</th> </tr> </thead> <tbody> ${rows.map((r) => renderTemplate`<tr> <td> <a class="row-link"${addAttribute(`/admin/members/${r.id}`, "href")}>${r.name}</a> <div class="small muted">${r.email}</div> </td> <td>${r.phone}</td> <td><code class="small">${r.card_number ? groupCardNumber(r.card_number) : "—"}</code></td> <td>${r.plan ?? "—"}</td> <td>${r.status ? renderTemplate`<span${addAttribute(["pill", r.status], "class:list")}>${r.status}</span>` : renderTemplate`<span class="pill off">no card</span>`}</td> <td>${formatDate(r.end_date) || "—"}</td> <td class="num">${num(r.coins)}</td> </tr>`)} </tbody> </table>` : renderTemplate`<p class="empty-state">No members match. <a href="/admin/members">Clear filters</a></p>`} </div> ` })}`;
+		"noun": "users",
+		"one": "user"
+	})} <p class="small muted" style="margin:-6px 0 12px">
+Total registered accounts: <strong>${num(totals.total)}</strong> (${num(totals.customers)} customers, ${num(totals.admins)} admin) &middot; Coins held by shown users: <strong>${num(summary.coins)}</strong> </p> <div class="table-wrap"> ${rows.length ? renderTemplate`<table class="tbl"> <thead> <tr> <th scope="col">ID</th> <th scope="col">User</th> <th scope="col">Phone</th> <th scope="col">Sign-in</th> <th scope="col">Joined</th> <th scope="col">Orders</th> <th scope="col">Card / Plan</th> <th scope="col">Status</th> <th scope="col">Valid until</th> <th scope="col" class="num">Coins</th> </tr> </thead> <tbody> ${rows.map((r) => renderTemplate`<tr> <td><code class="small">#${r.id}</code></td> <td> <a class="row-link"${addAttribute(`/admin/members/${r.id}`, "href")}>${r.name}</a> ${r.role === "admin" && renderTemplate`<span class="pill active" style="margin-left:6px;font-size:11px">admin</span>`} <div class="small muted">${r.email}</div> </td> <td>${r.phone || "—"}</td> <td><span class="small">${r.google_sub ? "Google" : "Email / OTP"}</span></td> <td>${formatDate(r.created_at) || "—"}</td> <td> ${r.orders_count > 0 ? renderTemplate`${renderComponent($$result, "Fragment", Fragment, {}, { "default": ($$result) => renderTemplate` <strong>${num(r.orders_count)}</strong> <div class="small muted">₹${num(r.orders_total)}</div> ` })}` : "0"} </td> <td> <code class="small">${r.card_number ? groupCardNumber(r.card_number) : "—"}</code> ${r.plan && renderTemplate`<div class="small muted">${r.plan}</div>`} </td> <td>${r.status ? renderTemplate`<span${addAttribute(["pill", r.status], "class:list")}>${r.status}</span>` : renderTemplate`<span class="pill off">no card</span>`}</td> <td>${formatDate(r.end_date) || "—"}</td> <td class="num">${num(r.coins)}</td> </tr>`)} </tbody> </table>` : renderTemplate`<p class="empty-state">No users match. <a href="/admin/members">Clear filters</a></p>`} </div> ` })}`;
 }, "C:/Programming section/virnobyte/src/pages/admin/members/index.astro", void 0);
 var $$file = "C:/Programming section/virnobyte/src/pages/admin/members/index.astro";
 var $$url = "/admin/members.html";

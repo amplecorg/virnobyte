@@ -7,7 +7,7 @@ import { i as sendEmail, t as isMailConfigured } from "./mail_BKbFKSiI.mjs";
 import { d as setPassword, f as siteOrigin } from "./auth_Cf4hQREy.mjs";
 import { g as plans } from "./data_agWJeutG.mjs";
 import { t as $$MembershipCard } from "./MembershipCard_D75aTe4u.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$AdminField } from "./AdminField_CO5I6iQi.mjs";
 import { s as saveUpload } from "./forms_Bdl-0aEM.mjs";
 //#region src/pages/admin/settings.astro

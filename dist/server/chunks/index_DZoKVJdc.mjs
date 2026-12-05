@@ -4,7 +4,7 @@ import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { n as all } from "./db_Dc1NU4Pr.mjs";
 import { s as num } from "./format_6aaLy6w7.mjs";
 import { v as setTracking } from "./stock_Dyd7EnSS.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 //#region src/pages/admin/inventory/products/index.astro
 var products_exports = /* @__PURE__ */ __exportAll({

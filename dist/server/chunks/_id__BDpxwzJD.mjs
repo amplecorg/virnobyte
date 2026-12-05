@@ -4,7 +4,7 @@ import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { i as get, n as all } from "./db_Dc1NU4Pr.mjs";
 import { s as num } from "./format_6aaLy6w7.mjs";
 import { _ as setStock, b as stockBySource, d as isTracked, h as removeStockRow, n as STATUS_LABEL, s as availableFor, t as ALLOCATION_SELECT, v as setTracking } from "./stock_Dyd7EnSS.mjs";
-import { t as $$Admin } from "./Admin_D5U7WaWe.mjs";
+import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$InventoryNav } from "./InventoryNav_DIQBbrll.mjs";
 import { n as when, t as ago } from "./format_DKM6ep4K.mjs";
 //#region src/pages/admin/inventory/products/[id].astro
