@@ -5,7 +5,7 @@ import Icon from '@/components/Icon.astro';
 import { currentMembership, coinBalance, coinHistory } from '@/lib/data';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { formatDate, inr, num } from '@/lib/format';
-import { ordersForUser } from '@/lib/commerce/orders';
+import { isOrderCancellable, ordersForUser } from '@/lib/commerce/orders';
 
 const user = Astro.locals.user!;
 if (user.role === 'admin') return Astro.redirect('/admin');
@@ -122,6 +122,12 @@ const STATUS: Record<string, string> = {
                         <>
                           <br />
                           <a class="small" href={`/account/invoice/${encodeURIComponent(o.order_id)}`} target="_blank" rel="noopener">Invoice</a>
+                        </>
+                      )}
+                      {isOrderCancellable(o.order_status) && (
+                        <>
+                          <br />
+                          <a class="small" style="color:#dc2626;font-weight:600" href={`/order-cancel?order_id=${encodeURIComponent(o.order_id)}`}>Cancel order</a>
                         </>
                       )}
                     </td>

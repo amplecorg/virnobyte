@@ -1,0 +1,319 @@
+---
+import Base from '@/layouts/Base.astro';
+import { get } from '@/lib/db';
+import { inr, formatDate } from '@/lib/format';
+import { rateLimit } from '@/lib/auth';
+import { isOrderCancellable } from '@/lib/commerce/orders';
+import { OTP_MINUTES, maskEmail, sendCancelOtp, verifyCancelOtp } from '@/lib/commerce/otp';
+
+const ref = Astro.url.searchParams.get('order_id') ?? '';
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/account/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`, 302);
+
+let order = get<any>(
+  'SELECT o.*, u.email AS account_email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.order_id = ?',
+  ref,
+);
+if (!order || (order.user_id !== user.id && user.role !== 'admin')) return Astro.redirect('/account', 302);
+
+let error = '';
+let info = '';
+let devCode = '';
+let otpStep = false;
+let reason = '';
+let sentTo = maskEmail(String(order.customer_email || order.account_email || ''));
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const action = String(f.get('_action') ?? 'send');
+  reason = String(f.get('reason') ?? '').trim().slice(0, 200);
+
+  if (!rateLimit(`cancel-otp:${Astro.clientAddress}:${ref}`, 20, 15 * 60_000)) {
+    error = 'Too many attempts. Please wait a few minutes.';
+    otpStep = action !== 'send';
+  } else if (action === 'send') {
+    const r = await sendCancelOtp(ref, false);
+    if (r.ok) {
+      otpStep = true;
+      sentTo = r.sentTo || sentTo;
+      devCode = r.devCode ?? '';
+      info = `We sent a 6-digit cancellation OTP to ${sentTo}.`;
+    } else {
+      error = r.error ?? 'Could not send cancellation OTP.';
+    }
+  } else if (action === 'resend') {
+    otpStep = true;
+    const r = await sendCancelOtp(ref, true);
+    if (r.ok) {
+      sentTo = r.sentTo || sentTo;
+      devCode = r.devCode ?? '';
+      info = `A new 6-digit OTP was sent to ${sentTo}.`;
+    } else {
+      error = r.error ?? 'Could not resend OTP.';
+    }
+  } else if (action === 'verify') {
+    otpStep = true;
+    const r = verifyCancelOtp(ref, String(f.get('code') ?? ''), reason);
+    if (r.ok) {
+      order = get<any>(
+        'SELECT o.*, u.email AS account_email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.order_id = ?',
+        ref,
+      );
+      otpStep = false;
+      info = 'Your order has been cancelled. Any held stock has been released and any redeemed coins have been refunded.';
+    } else {
+      error = r.error;
+    }
+  }
+}
+
+const cancellable = isOrderCancellable(order.order_status);
+---
+
+<Base title={`Cancel order ${order.order_id} | Virnobyte`} description="Verify OTP to cancel your Virnobyte order." canonical="/order-cancel" noindex>
+  <section class="section">
+    <div class="wrap oc-wrap">
+      <div class="ov-card">
+        <div class="ov-head">
+          <span class="ov-badge">Order {order.order_id}</span>
+          <h1>{order.order_status === 'CANCELLED' ? 'Order cancelled' : 'Cancel your order'}</h1>
+        </div>
+
+        <div class="ov-summary">
+          <div class="ov-row">
+            <span class="muted">Items</span>
+            <strong>{order.product_name}</strong>
+          </div>
+          <div class="ov-row">
+            <span class="muted">Order date</span>
+            <span>{formatDate(order.created_at)}</span>
+          </div>
+          <div class="ov-row">
+            <span class="muted">Total amount</span>
+            <strong>{inr(order.total_amount)}</strong>
+          </div>
+          <div class="ov-row">
+            <span class="muted">Status</span>
+            <span class={`ov-status ov-status--${String(order.order_status || '').toLowerCase()}`}>
+              {order.order_status === 'CANCELLED' ? 'Cancelled' : order.order_status}
+            </span>
+          </div>
+        </div>
+
+        {error && <p class="alert alert--error" role="alert">{error}</p>}
+        {info && <p class="alert alert--ok" role="status">{info}</p>}
+        {devCode && (
+          <div class="alert ov-dev">
+            <strong>Testing on this computer only:</strong> your 6-digit cancellation OTP is <b>{devCode}</b>.
+          </div>
+        )}
+
+        {order.order_status === 'CANCELLED' ? (
+          <div class="ov-actions">
+            <a class="btn btn--block" href="/account">Back to my orders</a>
+          </div>
+        ) : !cancellable ? (
+          <div class="ov-actions">
+            <p class="muted">This order is already <strong>{order.order_status}</strong> and cannot be cancelled online. Please contact our support team for help.</p>
+            <a class="btn btn--ghost btn--block" href="/account">Back to my orders</a>
+          </div>
+        ) : otpStep ? (
+          <>
+            <p class="ov-desc">
+              Enter the 6-digit OTP sent to <b>{sentTo}</b> to confirm cancellation. Valid for {OTP_MINUTES} minutes.
+            </p>
+            <form method="post" class="ov-form">
+              <input type="hidden" name="_action" value="verify" />
+              <input type="hidden" name="reason" value={reason} />
+              <label for="cancel-otp" class="ov-label">6-Digit Cancellation OTP</label>
+              <input
+                id="cancel-otp"
+                name="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                required
+                placeholder="000000"
+                autofocus
+              />
+              <button class="btn btn--danger btn--block" type="submit">Verify OTP &amp; Cancel Order</button>
+            </form>
+            <form method="post" class="ov-resend">
+              <input type="hidden" name="_action" value="resend" />
+              <input type="hidden" name="reason" value={reason} />
+              <span class="small muted">Didn't receive the OTP?</span>
+              <button class="ov-link-btn" type="submit">Send a new code</button>
+            </form>
+            <a class="btn btn--ghost btn--block" href="/account">Keep order &amp; go back</a>
+          </>
+        ) : (
+          <form method="post" class="ov-form">
+            <input type="hidden" name="_action" value="send" />
+            <p class="ov-desc">
+              For your security, we will send a 6-digit OTP to <b>{sentTo}</b> before cancelling this order.
+            </p>
+            <label for="cancel-reason" class="ov-label">Reason for cancellation (optional)</label>
+            <select id="cancel-reason" name="reason" class="ov-select">
+              <option value="">Select a reason (optional)</option>
+              <option value="Ordered by mistake">Ordered by mistake</option>
+              <option value="Found a better price or changed mind">Found a better price or changed mind</option>
+              <option value="Delivery taking too long">Delivery taking too long</option>
+              <option value="Need to change delivery address or items">Need to change delivery address or items</option>
+            </select>
+            <button class="btn btn--danger btn--block" type="submit">Send Cancellation OTP</button>
+            <a class="btn btn--ghost btn--block" href="/account">Keep order &amp; go back</a>
+          </form>
+        )}
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .oc-wrap {
+    max-width: 520px;
+    margin-inline: auto;
+  }
+  .ov-card {
+    background: var(--surface, #ffffff);
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 16px;
+    padding: clamp(20px, 4vw, 32px);
+    display: grid;
+    gap: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  }
+  .ov-head {
+    display: grid;
+    gap: 8px;
+  }
+  .ov-badge {
+    display: inline-block;
+    width: fit-content;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .ov-card h1 {
+    margin: 0;
+    font-size: clamp(1.35rem, 3vw, 1.65rem);
+    color: #0f172a;
+  }
+  .ov-summary {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: grid;
+    gap: 8px;
+    font-size: 0.92rem;
+  }
+  .ov-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .ov-row > :last-child {
+    text-align: right;
+  }
+  .ov-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  .ov-status--cancelled {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+  .ov-desc {
+    margin: 0;
+    color: #334155;
+    font-size: 0.95rem;
+    line-height: 1.5;
+  }
+  .ov-form {
+    display: grid;
+    gap: 12px;
+  }
+  .ov-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  .ov-select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 0.95rem;
+  }
+  .ov-form input[name="code"] {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: clamp(1.5rem, 6vw, 2rem);
+    letter-spacing: 0.4em;
+    text-align: center;
+    padding: 12px 14px;
+    border: 2px solid #cbd5e1;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .ov-form input[name="code"]:focus {
+    border-color: #0b2545;
+    box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.14);
+  }
+  .btn--danger {
+    background: #dc2626;
+    color: #ffffff;
+    border-color: #dc2626;
+  }
+  .btn--danger:hover {
+    background: #b91c1c;
+    border-color: #b91c1c;
+  }
+  .ov-resend {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .ov-link-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0a66c2;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .ov-dev {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
+  }
+  .ov-actions {
+    display: grid;
+    gap: 12px;
+  }
+</style>

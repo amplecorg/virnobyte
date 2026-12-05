@@ -4,8 +4,7 @@ import { emptyCartById } from './cart';
 import type { Line, Totals } from './pricing';
 import { ensureInvoiceNumber } from './invoice';
 import { afterOrderPlaced, reconcileOrderStock, reserveForOrder, type OrderLineForStock } from '../inventory/stock';
-import { codOtpEnabled } from './otp';
-import { spendCoinsForOrder } from './coins';
+import { spendCoinsForOrder, refundOrderCoins } from './coins';
 import { activatePaidMembership } from './membership-checkout';
 
 /**
@@ -142,8 +141,8 @@ export function createOrder(input: {
 
   const { customer: c, totals } = input;
   const cod = input.paymentMethod === 'cod';
-  // COD orders wait for the customer's OTP before they are confirmed (Admin → Settings can switch this off).
-  const needsOtp = cod && codOtpEnabled();
+  // Orders no longer require OTP at placement; OTP is used for customer order cancellation.
+  const needsOtp = false;
   const coinsUsed = input.userId && input.coins && input.coins.coins > 0 ? input.coins : { coins: 0, discount: 0 };
   const payable = Math.max(1, totals.total - coinsUsed.discount);
   const orderRef = newOrderRef();
@@ -251,4 +250,41 @@ export function markOrderPaid(orderRef: string, paymentId: string): boolean {
     }
   }
   return changed;
+}
+
+const CANCELLABLE_ORDER_STATUSES = new Set(['PENDING_PAYMENT', 'AWAITING_OTP', 'CONFIRMED', 'PROCESSING']);
+
+export function isOrderCancellable(status: string | null | undefined): boolean {
+  return CANCELLABLE_ORDER_STATUSES.has(String(status || '').toUpperCase());
+}
+
+export function cancelOrderByCustomer(orderRef: string, reason = ''): { ok: boolean; error?: string } {
+  const d = db();
+  if (!d) return { ok: false, error: 'Orders are unavailable right now.' };
+  const order = getOrder(orderRef);
+  if (!order) return { ok: false, error: 'Order not found.' };
+  if (order.order_status === 'CANCELLED') return { ok: true };
+  if (!isOrderCancellable(order.order_status)) {
+    return { ok: false, error: 'This order is already out for delivery or delivered and cannot be cancelled online.' };
+  }
+
+  const cleanReason = clean(reason, 200);
+  const noteSuffix = cleanReason ? ` [Cancelled by customer: ${cleanReason}]` : ' [Cancelled by customer]';
+  const res = d
+    .prepare(
+      `UPDATE orders
+       SET order_status = 'CANCELLED',
+           notes = trim(COALESCE(notes, '') || ?),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND order_status IN ('PENDING_PAYMENT','AWAITING_OTP','CONFIRMED','PROCESSING')`,
+    )
+    .run(noteSuffix, order.id);
+
+  if (Number(res.changes) === 0) {
+    return { ok: false, error: 'Could not cancel this order. Please contact support.' };
+  }
+
+  reconcileOrderStock(order.id);
+  refundOrderCoins(order.order_id, 'cancelled by customer');
+  return { ok: true };
 }

@@ -35,4 +35,24 @@ const { title, heading, lede } = Astro.props;
     display: grid;
     gap: var(--space-4);
   }
+  .box :global(input[name='otp']) {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: clamp(1.4rem, 5vw, 1.85rem);
+    letter-spacing: 0.38em;
+    text-align: center;
+    padding: 12px 14px;
+    border: 2px solid var(--line-strong, #cbd5e1);
+    border-radius: 12px;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .box :global(input[name='otp']:focus) {
+    border-color: #0b2545;
+    box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.14);
+    outline: none;
+  }
 </style>

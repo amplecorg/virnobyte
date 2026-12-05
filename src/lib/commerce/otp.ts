@@ -6,6 +6,7 @@ import { isProduction, sendEmail } from '../mail';
 import { sendOtpSms } from '../sms';
 import { emptyCartById } from './cart';
 import { ensureInvoiceNumber } from './invoice';
+import { cancelOrderByCustomer, isOrderCancellable } from './orders';
 import { reconcileOrderStock } from '../inventory/stock';
 
 /**
@@ -19,6 +20,7 @@ const MAX_SENDS = 5;
 const RESEND_SECONDS = 60;
 
 const hashCode = (orderId: number, code: string) => createHash('sha256').update(`${orderId}:${code}`).digest('hex');
+const hashCancelCode = (orderId: number, code: string) => createHash('sha256').update(`cancel:${orderId}:${code}`).digest('hex');
 
 export function codOtpEnabled(): boolean {
   return ((getSettings() as any).signin || {}).codOtp !== false;
@@ -136,5 +138,85 @@ export function verifyOrderOtp(orderRef: string, code: string): VerifyResult {
     // Held stock becomes an assignment and the shipping vendor is emailed.
     reconcileOrderStock(o.id);
   }
+  return { ok: true };
+}
+
+/** Sends a 6-digit OTP to confirm customer order cancellation. */
+export async function sendCancelOtp(orderRef: string, resend = false): Promise<OtpSendResult> {
+  const d = db();
+  const o = loadOrder(orderRef);
+  if (!d || !o) return { ok: false, error: 'Order not found.' };
+  if (o.order_status === 'CANCELLED') return { ok: false, error: 'This order is already cancelled.' };
+  if (!isOrderCancellable(o.order_status)) {
+    return { ok: false, error: 'This order is already out for delivery or delivered and cannot be cancelled online.' };
+  }
+  const to = (o.customer_email || o.account_email || '').trim();
+  if (!to) return { ok: false, error: 'We have no email address for this order. Please call us to cancel it.' };
+
+  const existing = d.prepare('SELECT sends, last_sent_at FROM order_otps WHERE order_id = ?').get(o.id) as { sends: number; last_sent_at: string } | undefined;
+  if (resend && existing) {
+    const since = (Date.now() - +new Date(existing.last_sent_at.replace(' ', 'T') + 'Z')) / 1000;
+    if (since < RESEND_SECONDS) return { ok: false, error: `Please wait ${Math.ceil(RESEND_SECONDS - since)} seconds before asking for a new code.` };
+    if (existing.sends >= MAX_SENDS) return { ok: false, error: 'Too many codes sent for this order. Please call us to cancel it.' };
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  d.prepare(
+    `INSERT INTO order_otps (order_id, code_hash, sent_to, expires_at, attempts, sends, last_sent_at)
+     VALUES (?, ?, ?, datetime('now', '+${OTP_MINUTES} minutes'), 0, 1, datetime('now'))
+     ON CONFLICT(order_id) DO UPDATE SET code_hash = excluded.code_hash, sent_to = excluded.sent_to,
+       expires_at = excluded.expires_at, attempts = 0, sends = sends + 1, last_sent_at = datetime('now'), verified_at = NULL`,
+  ).run(o.id, hashCancelCode(o.id, code), to);
+
+  const biz = getSettings().business.name;
+  const mail = await sendEmail({
+    to,
+    subject: `${code} is your ${biz} order cancellation code`,
+    text: `Hello ${o.customer_name},\n\nYour 6-digit OTP to cancel order ${o.order_id} is: ${code}\n\nIt is valid for ${OTP_MINUTES} minutes. If you did not request to cancel this order, ignore this email.\n\n${biz}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">
+<p>Hello ${escapeHtml(o.customer_name)},</p>
+<p>Your 6-digit OTP to cancel order <b>${escapeHtml(o.order_id)}</b> is:</p>
+<p style="font-size:32px;font-weight:800;letter-spacing:8px;margin:18px 0;color:#b91c1c;text-align:center;background:#fef2f2;padding:14px;border-radius:8px;border:1px solid #fecaca">${code}</p>
+<p style="color:#64748b;font-size:13px">Valid for ${OTP_MINUTES} minutes. If you did not request to cancel this order, you can ignore this email.</p></div>`,
+  });
+  const sms = await sendOtpSms(o.customer_phone, code);
+  const delivered = (mail.success && !mail.devMode) || sms;
+  if (isProduction() && !delivered) {
+    return { ok: false, error: 'We could not send the cancellation OTP. Please try again in a minute or call us.' };
+  }
+  if (!mail.success && !sms) return { ok: false, error: 'We could not send the code. Please try again in a minute or call us.' };
+  return {
+    ok: true,
+    sentTo: [mail.success && !mail.devMode ? maskEmail(to) : '', sms ? `+91 ******${o.customer_phone.slice(-4)}` : ''].filter(Boolean).join(' and ') || maskEmail(to),
+    devCode: mail.devMode && !sms && !isProduction() ? code : undefined,
+  };
+}
+
+/** Verifies the cancellation OTP and cancels the order, releasing stock and refunding coins. */
+export function verifyCancelOtp(orderRef: string, code: string, reason = ''): VerifyResult {
+  const d = db();
+  const o = loadOrder(orderRef);
+  if (!d || !o) return { ok: false, error: 'Order not found.' };
+  if (o.order_status === 'CANCELLED') return { ok: true };
+  if (!isOrderCancellable(o.order_status)) {
+    return { ok: false, error: 'This order is already out for delivery or delivered and cannot be cancelled online.' };
+  }
+  const row = d.prepare('SELECT code_hash, expires_at, attempts, verified_at FROM order_otps WHERE order_id = ?').get(o.id) as
+    | { code_hash: string; expires_at: string; attempts: number; verified_at: string | null }
+    | undefined;
+  if (!row) return { ok: false, error: 'Please request a cancellation OTP first.' };
+  if (row.verified_at) return { ok: false, error: 'This OTP has already been used. Please request a new code.' };
+  if (row.attempts >= MAX_ATTEMPTS) return { ok: false, error: 'Too many wrong codes. Please request a new OTP.' };
+  if (+new Date(row.expires_at.replace(' ', 'T') + 'Z') < Date.now()) return { ok: false, error: 'This OTP has expired. Please request a new one.' };
+  const cleanCode = String(code).replace(/\D/g, '');
+  if (cleanCode.length !== 6 || hashCancelCode(o.id, cleanCode) !== row.code_hash) {
+    d.prepare('UPDATE order_otps SET attempts = attempts + 1 WHERE order_id = ?').run(o.id);
+    const left = MAX_ATTEMPTS - row.attempts - 1;
+    return { ok: false, error: left > 0 ? `Incorrect OTP. ${left} attempt${left === 1 ? '' : 's'} left.` : 'Too many wrong codes. Please request a new OTP.' };
+  }
+
+  const cancelled = cancelOrderByCustomer(orderRef, reason);
+  if (!cancelled.ok) return { ok: false, error: cancelled.error || 'Could not cancel order.' };
+  d.prepare("UPDATE order_otps SET verified_at = datetime('now') WHERE order_id = ?").run(o.id);
   return { ok: true };
 }
