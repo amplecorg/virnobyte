@@ -19,11 +19,16 @@ function smsConfig() {
 
 export const isSmsConfigured = () => smsConfig().enabled;
 
-/** Sends a one-time code to a 10-digit Indian mobile. Returns false when SMS is off or the send failed. */
-export async function sendOtpSms(phone10: string, code: string): Promise<boolean> {
+/** Sends a one-time code to a 10-digit Indian mobile and returns detailed status. */
+export async function sendOtpSmsDetailed(
+  phone10: string,
+  code: string,
+  purpose = 'verification',
+): Promise<{ ok: boolean; error?: string }> {
   const cfg = smsConfig();
   const digits = String(phone10).replace(/\D/g, '').slice(-10);
-  if (!cfg.enabled || digits.length !== 10) return false;
+  if (!cfg.enabled) return { ok: false, error: 'SMS OTP is not configured (API key and device ID are required).' };
+  if (digits.length !== 10) return { ok: false, error: 'Please enter a valid 10-digit mobile number.' };
   const biz = getSettings().business.name;
   try {
     const res = await fetch('https://api.textbee.dev/api/v1/gateway/send-sms', {
@@ -32,18 +37,25 @@ export async function sendOtpSms(phone10: string, code: string): Promise<boolean
       body: JSON.stringify({
         deviceId: cfg.deviceId,
         recipients: [`+91${digits}`],
-        message: `${code} is your ${biz} order confirmation code. Valid 10 minutes. Do not share it.`,
+        message: `${code} is your ${biz} ${purpose} code. Valid 10 minutes. Do not share it.`,
       }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
       // 429 = the free plan's daily/monthly limit was reached; the email code still works.
-      console.warn('[SMS] textbee refused the OTP:', res.status, (await res.text().catch(() => '')).slice(0, 200));
-      return false;
+      const errText = (await res.text().catch(() => '')).slice(0, 200);
+      console.warn('[SMS] textbee refused the OTP:', res.status, errText);
+      return { ok: false, error: `textbee.dev returned ${res.status}${errText ? `: ${errText}` : ''}` };
     }
-    return true;
+    return { ok: true };
   } catch (e: any) {
     console.warn('[SMS] textbee request failed:', e?.message);
-    return false;
+    return { ok: false, error: e?.message || 'textbee.dev request failed' };
   }
+}
+
+/** Sends a one-time code to a 10-digit Indian mobile. Returns false when SMS is off or the send failed. */
+export async function sendOtpSms(phone10: string, code: string, purpose = 'verification'): Promise<boolean> {
+  const res = await sendOtpSmsDetailed(phone10, code, purpose);
+  return res.ok;
 }

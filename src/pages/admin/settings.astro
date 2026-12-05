@@ -9,6 +9,7 @@ import { plans } from '@/lib/data';
 import { get, run } from '@/lib/db';
 import { setPassword, siteOrigin } from '@/lib/auth';
 import { isMailConfigured, sendEmail } from '@/lib/mail';
+import { isSmsConfigured, sendOtpSmsDetailed } from '@/lib/sms';
 
 const currentUser = Astro.locals.user!;
 
@@ -297,6 +298,15 @@ if (Astro.request.method === 'POST') {
       if (res.success) flash = `Test email sent to ${to}. Check the inbox (and spam folder).`;
       else error = `The mail server refused the email: ${res.error}. Check the host, port, username and app password.`;
     }
+  } else if (form.get('_action') === 'test_sms') {
+    const toPhone = String(form.get('test_phone') ?? '').trim() || settings.business.phone;
+    if (!isSmsConfigured()) {
+      error = 'SMS OTP is not set up yet: fill in both textbee.dev API key and device ID above and save first.';
+    } else {
+      const res = await sendOtpSmsDetailed(toPhone, '123456', 'test');
+      if (res.ok) flash = `Test SMS OTP sent to ${toPhone}. Check your phone.`;
+      else error = `Could not send test SMS: ${res.error}`;
+    }
   } else {
     const sec = SECTIONS.find((x) => x.key === form.get('_section'));
     if (sec) {
@@ -427,8 +437,18 @@ const googleRedirect = `${siteOrigin(Astro)}/account/google/callback`;
                 </div>
                 <button class="btn btn--ghost" type="submit">Send test email</button>
               </form>
+              <form method="post" class="inline-form">
+                <input type="hidden" name="_action" value="test_sms" />
+                <div class="field">
+                  <label for="test_phone">Send a test SMS OTP to</label>
+                  <input id="test_phone" name="test_phone" type="tel" value={settings.business.phone} placeholder="10-digit mobile number" />
+                </div>
+                <button class="btn btn--ghost" type="submit">Send test SMS</button>
+              </form>
               <p class="small muted">
                 Email status: <b>{isMailConfigured() ? 'set up' : 'not set up — password reset and OTP emails are NOT being delivered'}</b>.
+                <br />
+                SMS OTP status: <b>{isSmsConfigured() ? 'active (textbee.dev configured)' : 'not set up — OTPs go by email only'}</b>.
                 <br />
                 Google sign-in: in your OAuth client, add this <b>Authorised redirect URI</b>: <code>{googleRedirect}</code>
               </p>

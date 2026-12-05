@@ -156,7 +156,7 @@ export async function createPasswordReset(
     resetUrl,
     otpCode,
   });
-  const smsSent = user.phone ? await sendOtpSms(user.phone, otpCode) : false;
+  const smsSent = user.phone ? await sendOtpSms(user.phone, otpCode, 'password reset') : false;
   const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
 
   if (isProduction() && !delivered) {
@@ -329,7 +329,7 @@ export async function sendAuthOtp(input: {
     purpose: input.purpose,
     minutes: AUTH_OTP_MINUTES,
   });
-  const smsSent = phone ? await sendOtpSms(phone, code) : false;
+  const smsSent = phone ? await sendOtpSms(phone, code, input.purpose === 'register' ? 'registration' : 'login') : false;
   const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
 
   if (isProduction() && !delivered) {
