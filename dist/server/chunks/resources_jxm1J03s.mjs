@@ -758,7 +758,7 @@ var RESOURCES = {
 				label: "Condition",
 				type: "select",
 				half: true,
-				options: opt("New", "Refurbished", "Used")
+				options: opt("New", "Preowned product and Tested", "Used")
 			},
 			{
 				name: "summary",

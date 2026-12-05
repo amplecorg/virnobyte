@@ -7,7 +7,7 @@ import { t as $$Icon } from "./Icon_DmevXm4a.mjs";
 /* empty css                    */
 import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { t as $$FilterBar } from "./FilterBar_Z0B8yZID.mjs";
-import { t as RESOURCES } from "./resources_DQLVBe6U.mjs";
+import { t as RESOURCES } from "./resources_jxm1J03s.mjs";
 import { a as readFilters, n as filterOptions, r as listRows, t as LIST_LIMIT } from "./forms_Bdl-0aEM.mjs";
 //#region src/pages/admin/r/[resource]/index.astro
 var _resource__exports = /* @__PURE__ */ __exportAll({

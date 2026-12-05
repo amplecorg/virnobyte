@@ -59,7 +59,7 @@ const counts = vendor ? sellerCounts(vendor.id) : null;
     <div class="form-grid">
       <Field label="Product name" name="name" required value={v.name} placeholder="e.g. Lenovo ThinkPad E14 Gen 5, i5-1335U, 16GB, 512GB SSD" hint="Brand, model and key specification" />
       <Field class="half" label="Category" name="category" type="select" required value={v.category} options={[{ value: '', label: 'Choose…' }, ...allCats.map((c) => ({ value: c, label: c }))]} />
-      <Field class="half" label="Condition" name="condition" type="select" value={v.condition} options={['New', 'Refurbished', 'Open box', 'Used']} />
+      <Field class="half" label="Condition" name="condition" type="select" value={v.condition === 'Refurbished' ? 'Preowned product and Tested' : v.condition} options={['New', 'Preowned product and Tested', 'Open box', 'Used']} />
       <Field class="half" label="Warranty" name="warranty" value={v.warranty} placeholder="e.g. 1 year manufacturer warranty" />
       <Field class="half" label="Your SKU (optional)" name="sku" value={v.sku} placeholder="e.g. VND-TP-E14" />
       <Field label="Highlights &amp; specifications" name="summary" type="textarea" rows={5} value={v.summary} hint="One bullet point per line (shown on the product page, just like the main website)" />

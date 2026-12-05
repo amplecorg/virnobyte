@@ -1,6 +1,6 @@
 import { t as __exportAll } from "./rolldown-runtime_8H4AJuhK.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
-import { f as sellerOrders } from "./seller_B2tCJTVQ.mjs";
+import { f as sellerOrders } from "./seller_D0CdPa5n.mjs";
 import { t as csvResponse } from "./export_XQxNu6Cv.mjs";
 //#region src/pages/api/vendor/export/orders.ts
 var orders_exports = /* @__PURE__ */ __exportAll({ GET: () => GET });

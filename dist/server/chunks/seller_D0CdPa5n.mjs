@@ -287,10 +287,10 @@ function upsertVendorProduct(vendor, f, images, editProductId = 0) {
 	const video = s("video", 300);
 	const condition = [
 		"New",
-		"Refurbished",
+		"Preowned product and Tested",
 		"Open box",
 		"Used"
-	].includes(s("condition")) ? s("condition") : "New";
+	].includes(s("condition")) ? s("condition") : s("condition") === "Refurbished" ? "Preowned product and Tested" : "New";
 	const summary = s("summary", 2e3);
 	const warranty = s("warranty", 120);
 	const hsn = s("hsn", 10).replace(/\D/g, "");

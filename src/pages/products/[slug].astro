@@ -279,6 +279,14 @@ const crumbs = [
           <div class="fk-brand-line">
             <span class="fk-brand-tag">Visit {p.category} Store</span>
             <span class="fk-sku-pill">Product ID: #{p.id} · {p.slug}</span>
+            {p.condition && (
+              <>
+                <span class="fk-sep-dot">•</span>
+                <span class="fk-sku-pill" style={p.condition === 'Refurbished' || p.condition === 'Preowned product and Tested' ? 'background:#fef3c7;color:#92400e;border-color:#fde68a;font-weight:700;' : undefined}>
+                  {p.condition === 'Refurbished' ? 'Preowned product and Tested' : p.condition}
+                </span>
+              </>
+            )}
             {p.vendor_name && (
               <>
                 <span class="fk-sep-dot">•</span>

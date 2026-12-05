@@ -12,7 +12,7 @@ import { t as $$MembershipCard } from "./MembershipCard_D75aTe4u.mjs";
 import { t as $$Admin } from "./Admin_BskuibV4.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 import { t as $$AdminField } from "./AdminField_CO5I6iQi.mjs";
-import { t as RESOURCES } from "./resources_DQLVBe6U.mjs";
+import { t as RESOURCES } from "./resources_jxm1J03s.mjs";
 import { i as parseForm, l as toFormValue, o as saveRow } from "./forms_Bdl-0aEM.mjs";
 //#region src/components/admin/OrderShipping.astro
 createAstro("https://virnobyte.com");

@@ -297,7 +297,7 @@ const PRICE_BANDS = [
           <label class="st-switch">
             <input type="checkbox" name="refurb" />
             <span class="st-track"><span /></span>
-            Certified refurbished
+            Preowned product and Tested
           </label>
         </fieldset>
 
@@ -378,7 +378,7 @@ const PRICE_BANDS = [
                   {x.alt && <img src={x.alt.src} alt="" class:list={['st-img st-img--alt', x.alt.kind]} loading="lazy" decoding="async" />}
                   <span class="st-tags">
                     {x.discount > 0 && <span class="st-tag st-tag--off">-{x.discount}%</span>}
-                    {x.p.condition === 'Refurbished' && <span class="st-tag st-tag--refurb">Refurbished</span>}
+                    {(x.p.condition === 'Refurbished' || x.p.condition === 'Preowned product and Tested') && <span class="st-tag st-tag--refurb">Preowned product and Tested</span>}
                     {x.p.badge && x.p.badge !== 'Assured' && <span class="st-tag">{x.p.badge}</span>}
                   </span>
                 </a>
@@ -549,7 +549,7 @@ const PRICE_BANDS = [
         (s.band.value === 'all' || (price >= s.min && price < s.max && price > 0)) &&
         (!s.stock || d.stock === '1') &&
         (!s.deal || Number(d.discount) >= 30) &&
-        (!s.refurb || d.cond === 'refurbished');
+        (!s.refurb || d.cond === 'refurbished' || d.cond === 'preowned product and tested');
       c.hidden = !ok;
       if (ok) n++;
     }
@@ -581,7 +581,7 @@ const PRICE_BANDS = [
     if (s.band.value !== 'all') chip(s.band.nextElementSibling?.nextElementSibling?.textContent || 'Price', () => (priceRadios[0].checked = true));
     if (s.stock) chip('In stock', () => (stock.checked = false));
     if (s.deal) chip('30%+ off', () => (deal.checked = false));
-    if (s.refurb) chip('Refurbished', () => (refurb.checked = false));
+    if (s.refurb) chip('Preowned product and Tested', () => (refurb.checked = false));
     const active = s.cats.length + (s.band.value !== 'all' ? 1 : 0) + +s.stock + +s.deal + +s.refurb;
     activeN.textContent = String(active);
     activeN.hidden = !active;

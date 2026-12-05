@@ -3,7 +3,7 @@ import { A as renderTemplate, N as addAttribute, V as createAstro, j as maybeRen
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { t as $$Vendor } from "./Vendor_CnHm_TO7.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
-import { c as removeListing, d as sellerCounts, h as vendorProducts } from "./seller_B2tCJTVQ.mjs";
+import { c as removeListing, d as sellerCounts, h as vendorProducts } from "./seller_D0CdPa5n.mjs";
 //#region src/pages/vendor/products/index.astro
 var products_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

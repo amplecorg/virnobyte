@@ -365,7 +365,7 @@ export function submitListing(vendor: { id: number }, f: Record<string, unknown>
   if (!images.length) throw new Error('Add at least one clear product photo.');
   const vals = [
     name, category, s('brand', 60), s('summary', 400), s('specs', 4000), mrp, price, supply,
-    s('hsn', 10).replace(/\D/g, ''), gst, ['New', 'Refurbished', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : 'New',
+    s('hsn', 10).replace(/\D/g, ''), gst, ['New', 'Preowned product and Tested', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : s('condition') === 'Refurbished' ? 'Preowned product and Tested' : 'New',
     s('warranty', 120), JSON.stringify(images.slice(0, 6)), qty, s('sku', 60),
   ];
   const cols = 'name, category, brand, summary, specs, mrp, price, supply_price, hsn, gst_rate, condition, warranty, images, qty, sku';
@@ -476,7 +476,7 @@ export function upsertVendorProduct(
   const cleanImages = images.filter((u) => typeof u === 'string' && u.trim());
   const coverImage = cleanImages.find((u) => !/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) || cleanImages[0] || '';
   const video = s('video', 300);
-  const condition = ['New', 'Refurbished', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : 'New';
+  const condition = ['New', 'Preowned product and Tested', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : s('condition') === 'Refurbished' ? 'Preowned product and Tested' : 'New';
   const summary = s('summary', 2000);
   const warranty = s('warranty', 120);
   const hsn = s('hsn', 10).replace(/\D/g, '');

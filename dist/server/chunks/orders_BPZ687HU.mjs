@@ -6,7 +6,7 @@ import { n as STATUS_LABEL } from "./stock_Dyd7EnSS.mjs";
 import { t as $$Vendor } from "./Vendor_CnHm_TO7.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
-import { d as sellerCounts, f as sellerOrders, r as confirmShipment, s as markDelivered, t as cannotFulfil } from "./seller_B2tCJTVQ.mjs";
+import { d as sellerCounts, f as sellerOrders, r as confirmShipment, s as markDelivered, t as cannotFulfil } from "./seller_D0CdPa5n.mjs";
 //#region src/pages/vendor/orders.astro
 var orders_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Orders,

@@ -6,7 +6,7 @@ import { c as confirmSourceStock } from "./stock_Dyd7EnSS.mjs";
 import { t as $$Vendor } from "./Vendor_CnHm_TO7.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
 import { t as ago } from "./format_DKM6ep4K.mjs";
-import { d as sellerCounts, f as sellerOrders, o as listings } from "./seller_B2tCJTVQ.mjs";
+import { d as sellerCounts, f as sellerOrders, o as listings } from "./seller_D0CdPa5n.mjs";
 //#region src/pages/vendor/index.astro
 var vendor_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Index,

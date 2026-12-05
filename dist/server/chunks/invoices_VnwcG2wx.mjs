@@ -6,7 +6,7 @@ import { t as $$Vendor } from "./Vendor_CnHm_TO7.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
 import { n as when } from "./format_DKM6ep4K.mjs";
 import { t as $$SupplyInvoice } from "./SupplyInvoice_BPQL8ueq.mjs";
-import { d as sellerCounts } from "./seller_B2tCJTVQ.mjs";
+import { d as sellerCounts } from "./seller_D0CdPa5n.mjs";
 //#region src/pages/vendor/invoices.astro
 var invoices_exports = /* @__PURE__ */ __exportAll({
 	default: () => $$Invoices,

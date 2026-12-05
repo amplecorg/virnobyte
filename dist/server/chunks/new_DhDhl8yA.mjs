@@ -5,7 +5,7 @@ import { t as renderScript } from "./script_BaVSnVKi.mjs";
 import { t as $$Vendor } from "./Vendor_CnHm_TO7.mjs";
 import { p as vendorFromCookies } from "./vendor_CzHM7gX_.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
-import { d as sellerCounts, m as vendorProduct, n as catalogCategories, p as upsertVendorProduct } from "./seller_B2tCJTVQ.mjs";
+import { d as sellerCounts, m as vendorProduct, n as catalogCategories, p as upsertVendorProduct } from "./seller_D0CdPa5n.mjs";
 import { c as saveVideoUpload, s as saveUpload } from "./forms_Bdl-0aEM.mjs";
 //#region src/pages/vendor/products/new.astro
 var new_exports = /* @__PURE__ */ __exportAll({
@@ -96,10 +96,10 @@ var $$New = createComponent(async ($$result, $$props, $$slots) => {
 		"label": "Condition",
 		"name": "condition",
 		"type": "select",
-		"value": v.condition,
+		"value": v.condition === "Refurbished" ? "Preowned product and Tested" : v.condition,
 		"options": [
 			"New",
-			"Refurbished",
+			"Preowned product and Tested",
 			"Open box",
 			"Used"
 		],
