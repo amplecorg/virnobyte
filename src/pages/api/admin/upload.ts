@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
-import { saveUpload } from '@/lib/admin/forms';
+import { saveUpload, saveVideoUpload } from '@/lib/admin/forms';
+
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
 
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!locals.user || locals.user.role !== 'admin') {
@@ -33,7 +35,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const urls: string[] = [];
 
     for (const f of files) {
-      const url = await saveUpload(f, hint);
+      const isVid = f.type.startsWith('video/') || VIDEO_EXT.test(f.name);
+      const url = isVid ? await saveVideoUpload(f, hint) : await saveUpload(f, hint);
       urls.push(url);
     }
 

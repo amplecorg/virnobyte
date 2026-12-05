@@ -217,7 +217,9 @@ CREATE TABLE IF NOT EXISTS services (
   group_name TEXT NOT NULL DEFAULT 'Repair',
   footer INTEGER NOT NULL DEFAULT 0,
   published INTEGER NOT NULL DEFAULT 1,
-  sort INTEGER NOT NULL DEFAULT 0
+  sort INTEGER NOT NULL DEFAULT 0,
+  terms_file TEXT NOT NULL DEFAULT '',
+  terms_text TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS posts (
@@ -280,7 +282,9 @@ CREATE TABLE IF NOT EXISTS products (
   inspection_note TEXT NOT NULL DEFAULT '',
   in_stock INTEGER NOT NULL DEFAULT 1,
   published INTEGER NOT NULL DEFAULT 1,
-  sort INTEGER NOT NULL DEFAULT 0
+  sort INTEGER NOT NULL DEFAULT 0,
+  vendor_source_id INTEGER,
+  video TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS projects (
@@ -565,6 +569,8 @@ export function db(): any {
         // GST invoicing: blank HSN / 0% means "use the company default from settings".
         ['hsn', "TEXT NOT NULL DEFAULT ''"],
         ['gst_rate', 'INTEGER NOT NULL DEFAULT 0'],
+        ['vendor_source_id', 'INTEGER'],
+        ['video', "TEXT NOT NULL DEFAULT ''"],
       ];
 
       for (const [colName, colDef] of productMigrations) {
@@ -698,6 +704,20 @@ export function db(): any {
         last_sent_at TEXT NOT NULL DEFAULT (datetime('now')),
         verified_at TEXT
       )`);
+      d.exec(`CREATE TABLE IF NOT EXISTS auth_otps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        purpose TEXT NOT NULL CHECK (purpose IN ('register','login','reset')),
+        email TEXT NOT NULL COLLATE NOCASE,
+        phone TEXT NOT NULL DEFAULT '',
+        code_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        sends INTEGER NOT NULL DEFAULT 1,
+        last_sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+        verified_at TEXT
+      )`);
+      d.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_otps_purpose_email ON auth_otps(purpose, email)');
     } catch (migErr) {
       console.warn('[Virnobyte DB] Migration error for sign-in / coins / OTP columns:', migErr);
     }
@@ -727,11 +747,15 @@ export function db(): any {
         ['upi_id', "TEXT NOT NULL DEFAULT ''"],
         ['applied_at', 'TEXT'],
         ['review_note', "TEXT NOT NULL DEFAULT ''"],
+        ['alias', "TEXT NOT NULL DEFAULT ''"],
       ];
       for (const [c, def] of sellerCols) if (!srcCols.includes(c)) d.exec(`ALTER TABLE inv_sources ADD COLUMN ${c} ${def}`);
       const stockCols = (d.prepare('PRAGMA table_info(inv_stock)').all() as { name: string }[]).map((c) => c.name);
       // Vendor's supply price per unit (GST-inclusive): what Virnobyte pays the vendor. NULL = not set.
       if (!stockCols.includes('price')) d.exec('ALTER TABLE inv_stock ADD COLUMN price INTEGER');
+      const svcCols = new Set((d.prepare('PRAGMA table_info(services)').all() as { name: string }[]).map((c) => c.name));
+      if (!svcCols.has('terms_file')) d.exec("ALTER TABLE services ADD COLUMN terms_file TEXT NOT NULL DEFAULT ''");
+      if (!svcCols.has('terms_text')) d.exec("ALTER TABLE services ADD COLUMN terms_text TEXT NOT NULL DEFAULT ''");
       d.exec(MARKETPLACE_SCHEMA);
       d.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_sources_slug ON inv_sources(slug) WHERE slug != ''");
       const missingSlug = d.prepare("SELECT id, name FROM inv_sources WHERE kind = 'vendor' AND slug = ''").all() as { id: number; name: string }[];

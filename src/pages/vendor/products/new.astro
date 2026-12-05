@@ -1,109 +1,436 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
 import Field from '@/components/Field.astro';
-import { saveUpload } from '@/lib/admin/forms';
-import { catalogCategories, listingRequest, sellerCounts, submitListing } from '@/lib/inventory/seller';
+import { saveUpload, saveVideoUpload } from '@/lib/admin/forms';
+import { catalogCategories, sellerCounts, upsertVendorProduct, vendorProduct } from '@/lib/inventory/seller';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
-import { mailListingSubmitted } from '@/lib/inventory/marketplace-mail';
 
-/** Seller Hub → New listing: a product that is not in the catalogue yet, sent to Virnobyte for review. */
+/** Seller Hub → Add / Edit Product: vendor's own inventory product published directly to /products. */
 const vendor = vendorFromCookies(Astro.cookies);
 const editId = Number(Astro.url.searchParams.get('edit')) || 0;
-const editing = vendor && editId ? listingRequest(editId, vendor.id) : undefined;
-if (editing?.status === 'APPROVED') return Astro.redirect('/vendor/products', 303);
+const editing = vendor && editId ? vendorProduct(vendor.id, editId) : undefined;
+if (editId && vendor && !editing) return Astro.redirect('/vendor/products', 303);
 
 let error = '';
-let v: Record<string, any> = editing ? { ...editing } : { condition: 'New', gst_rate: 18, qty: 1 };
+let v: Record<string, any> = editing ? { ...editing } : { condition: 'New', gst_rate: 18, qty: 1, video: '' };
 let images: string[] = editing?.images ?? [];
 
 if (vendor && Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   v = Object.fromEntries([...f.entries()].filter(([, x]) => typeof x === 'string'));
   try {
-    images = (JSON.parse(String(f.get('keep_images') ?? '[]')) as string[]).filter((u) => typeof u === 'string' && u.startsWith('/uploads/'));
+    images = (JSON.parse(String(f.get('images_json') ?? '[]')) as string[]).filter((u) => typeof u === 'string' && u.trim());
   } catch {
     images = [];
   }
   try {
     const files = f.getAll('photos').filter((x): x is File => x instanceof File && x.size > 0);
-    if (images.length + files.length > 6) throw new Error('Add up to 6 photos.');
-    for (const file of files) images.push(await saveUpload(file, String(v.name || 'vendor-product')));
-    const id = submitListing(vendor, v, images, editing ? editing.id : 0);
-    mailListingSubmitted(vendor.name, String(v.name), id);
-    return Astro.redirect('/vendor/products?submitted=1', 303);
+    for (const file of files) {
+      const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+      images.push(isVid ? await saveVideoUpload(file, String(v.name || 'vendor-video')) : await saveUpload(file, String(v.name || 'vendor-product')));
+    }
+
+    const res = upsertVendorProduct(vendor, v, images, editing ? editing.id : 0);
+    return Astro.redirect(`/vendor/products?saved=${res.productId}`, 303);
   } catch (e: any) {
     error = e.message;
   }
 }
 
 const categories = vendor ? catalogCategories() : [];
+const defaultCats = ['Laptops', 'Desktops', 'Keyboards & Mice', 'Components', 'CCTV', 'Networking', 'Power backup', 'Printers', 'Accessories'];
+const allCats = [...new Set([...defaultCats, ...categories])];
 const counts = vendor ? sellerCounts(vendor.id) : null;
 ---
 
-<Vendor title={editing ? 'Edit listing' : 'New listing'} vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
+<Vendor title={editing ? `Edit #${editing.id}` : 'Add product'} vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
   <div class="sh-head">
     <div>
-      <a class="small" href="/vendor/products">← Listings</a>
-      <h1>{editing ? 'Edit listing' : 'Create a new listing'}</h1>
-      <p>Give clear, honest details and real photos. Virnobyte sets the final store price; your price is what we pay you per unit.</p>
+      <a class="back-btn" href="/vendor/products">My Products</a>
+      <h1>{editing ? `Edit product #${editing.id}` : 'Add a product to your inventory'}</h1>
+      <p>Upload product images (drag to reorder sequence) and video, and set your selling price. Your product appears on the main website Products page.</p>
     </div>
   </div>
 
-  {editing?.status === 'REJECTED' && editing.review_note && <p class="alert alert--error" style="margin-bottom:14px">Reviewer note: {editing.review_note}</p>}
   {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
 
-  <form method="post" enctype="multipart/form-data" class="sh-card">
-    <h2>Product</h2>
+  <form method="post" enctype="multipart/form-data" class="sh-card" id="vendor-product-form">
+    <h2>Product details</h2>
     <div class="form-grid">
-      <Field label="Product name" name="name" required value={v.name} placeholder="e.g. Lenovo ThinkPad E14 Gen 5, i5-1335U, 16GB, 512GB SSD" hint="Brand, model and key spec" />
-      <Field class="half" label="Category" name="category" type="select" required value={v.category} options={[{ value: '', label: 'Choose…' }, ...categories]} />
-      <Field class="half" label="Brand" name="brand" value={v.brand} />
+      <Field label="Product name" name="name" required value={v.name} placeholder="e.g. Lenovo ThinkPad E14 Gen 5, i5-1335U, 16GB, 512GB SSD" hint="Brand, model and key specification" />
+      <Field class="half" label="Category" name="category" type="select" required value={v.category} options={[{ value: '', label: 'Choose…' }, ...allCats.map((c) => ({ value: c, label: c }))]} />
       <Field class="half" label="Condition" name="condition" type="select" value={v.condition} options={['New', 'Refurbished', 'Open box', 'Used']} />
       <Field class="half" label="Warranty" name="warranty" value={v.warranty} placeholder="e.g. 1 year manufacturer warranty" />
-      <Field label="Short description" name="summary" type="textarea" rows={2} value={v.summary} hint="One or two lines customers see first" />
-      <Field label="Specifications" name="specs" type="textarea" rows={5} value={v.specs} hint="One spec per line, e.g. RAM: 16 GB DDR4" />
+      <Field class="half" label="Your SKU (optional)" name="sku" value={v.sku} placeholder="e.g. VND-TP-E14" />
+      <Field label="Highlights &amp; specifications" name="summary" type="textarea" rows={5} value={v.summary} hint="One bullet point per line (shown on the product page, just like the main website)" />
     </div>
 
-    <h2 style="margin-top:18px">Photos</h2>
-    {
-      images.length > 0 && (
-        <div class="btn-row" style="margin-bottom:10px">
-          {images.map((u) => (
-            <label style="display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px">
-              <img class="sh-thumb" src={u} alt="" style="width:72px;height:72px" />
-              <span><input type="checkbox" data-keep value={u} checked /> keep</span>
-            </label>
-          ))}
-        </div>
-      )
-    }
-    <input type="hidden" name="keep_images" id="keep_images" value={JSON.stringify(images)} />
-    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple />
-    <p class="small muted" style="margin-top:6px">Up to 6 photos, JPG/PNG/WebP. Plain background, the real product, no watermarks.</p>
+    <h2 style="margin-top:22px">Product photos &amp; videos</h2>
+    <div class="multi-img-field" data-vendor-gallery>
+      <input type="hidden" name="images_json" id="images_json" value={JSON.stringify(images)} />
 
-    <h2 style="margin-top:18px">Price, tax &amp; stock</h2>
+      <div class="current-gallery-wrap">
+        <div class="gallery-header">
+          <strong>Current media (<span data-current-count>{images.length}</span>)</strong>
+          <span class="small muted">Drag photos &amp; videos to change sequence — add as many as you want.</span>
+        </div>
+        <div class="current-gallery" data-gallery>
+          {images.map((src, idx) => {
+            const isVid = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src);
+            return (
+              <div class="gallery-item" data-src={src} data-index={idx} draggable="true">
+                <div class="img-wrap">
+                  {isVid ? (
+                    <>
+                      <video src={src} muted preload="metadata" playsinline style="width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000;" />
+                      <span class="video-badge">▶ Video</span>
+                    </>
+                  ) : (
+                    <img src={src} alt="" loading="lazy" />
+                  )}
+                  {idx === 0 && !isVid && <span class="cover-badge">★ Cover</span>}
+                </div>
+                <div class="item-bar">
+                  {idx > 0 ? (
+                    <button type="button" class="action-btn action-cover" title="Make this first">Set First</button>
+                  ) : (
+                    <span class="cover-label">Primary</span>
+                  )}
+                  <button type="button" class="action-btn action-del" title="Remove item" aria-label="Remove item">✕</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p class="empty-hint" data-empty-hint style={images.length > 0 ? 'display:none;' : 'display:block;'}>
+          No photos or videos uploaded yet. Drag &amp; drop or select files below.
+        </p>
+      </div>
+
+      <div class="upload-progress-wrap" data-upload-progress style="display:none;">
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" data-progress-fill></div>
+        </div>
+        <div class="progress-status-row">
+          <span class="progress-status-text" data-progress-text>Uploading media...</span>
+          <span class="progress-percent" data-progress-percent>0%</span>
+        </div>
+      </div>
+
+      <div class="drop-zone" data-drop-zone>
+        <input type="file" name="photos" id="vendor-photos-input" class="multi-file-input" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" />
+        <div class="drop-zone-content">
+          <svg class="drop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <p class="drop-title"><strong>Click to upload photos or videos</strong> or drag &amp; drop</p>
+          <p class="drop-sub">Multiple JPG/PNG/WebP images &amp; MP4/WebM/MOV videos · No limit</p>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="margin-top:22px">Pricing, tax &amp; stock</h2>
     <div class="form-grid">
-      <Field class="half" label="Your price per unit (₹, incl. GST)" name="supply_price" type="number" min={1} step={1} required value={v.supply_price} hint="What Virnobyte pays you. Shown on your supply invoice." />
-      <Field class="half" label="Suggested selling price (₹)" name="price" type="number" min={1} step={1} value={v.price} hint="Optional — Virnobyte decides the final price" />
-      <Field class="half" label="MRP (₹)" name="mrp" type="number" min={1} step={1} value={v.mrp} />
+      <Field class="half" label="Selling price (₹)" name="price" type="number" min={1} step={1} required value={v.price} hint="Price shown to customers on the main website" />
+      <Field class="half" label="MRP (₹, optional)" name="mrp" type="number" min={1} step={1} value={v.mrp} hint="Crossed-out MRP if higher than selling price" />
+      <Field class="half" label="Units in stock" name="qty" type="number" min={0} step={1} required value={v.qty} />
       <Field class="half" label="GST rate" name="gst_rate" type="select" value={String(v.gst_rate ?? 18)} options={['0', '5', '12', '18', '28'].map((r) => ({ value: r, label: `${r}%` }))} />
-      <Field class="half" label="HSN code" name="hsn" value={v.hsn} placeholder="e.g. 8471" inputmode="numeric" />
-      <Field class="half" label="Units available" name="qty" type="number" min={0} step={1} required value={v.qty} />
-      <Field class="half" label="Your SKU" name="sku" value={v.sku} />
+      <Field class="half" label="HSN code (optional)" name="hsn" value={v.hsn} placeholder="e.g. 8471" inputmode="numeric" />
     </div>
 
     <div class="btn-row" style="margin-top:18px">
-      <button class="btn sh-primary" type="submit">{editing ? 'Resubmit for review' : 'Submit for review'}</button>
+      <button class="btn sh-primary" type="submit">{editing ? 'Save product' : 'Publish product'}</button>
       <a class="btn btn--ghost" href="/vendor/products">Cancel</a>
     </div>
   </form>
 </Vendor>
 
+<style>
+  .multi-img-field,
+  .doc-field {
+    display: grid;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    box-sizing: border-box;
+  }
+  .doc-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .doc-name { font-size: 0.9rem; word-break: break-all; }
+  .gallery-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .current-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 12px;
+  }
+  .gallery-item {
+    position: relative;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: grab;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .gallery-item:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    border-color: var(--accent);
+  }
+  .gallery-item.dragging { opacity: 0.4; transform: scale(0.96); }
+  .gallery-item.drag-over { outline: 2px dashed var(--accent); }
+  .img-wrap {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .img-wrap img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .cover-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .video-badge {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    background: rgb(11 23 36 / 0.85);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .item-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    gap: 4px;
+  }
+  .cover-label { font-size: 0.75rem; font-weight: 600; color: var(--accent); }
+  .action-btn {
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .action-cover:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .action-del { color: #b91c1c; border-color: #fecaca; }
+  .action-del:hover { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+  .empty-hint { color: var(--muted); font-size: 0.85rem; margin: 8px 0; }
+  .drop-zone {
+    position: relative;
+    border: 2px dashed var(--line-strong);
+    border-radius: 10px;
+    padding: 22px 16px;
+    text-align: center;
+    background: var(--paper);
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .drop-zone:hover, .drop-zone.drag-active { border-color: var(--accent); background: rgba(10, 95, 194, 0.04); }
+  .multi-file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-zone-content { pointer-events: none; display: grid; gap: 4px; justify-items: center; }
+  .drop-icon { color: var(--accent); }
+  .drop-title { margin: 0; font-size: 0.95rem; }
+  .drop-sub { margin: 0; font-size: 0.8rem; color: var(--muted); }
+  .upload-progress-wrap { display: grid; gap: 6px; }
+  .progress-bar-track { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s ease; }
+  .progress-status-row { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
+</style>
+
 <script>
-  const keep = document.getElementById('keep_images') as HTMLInputElement | null;
-  const sync = () => {
-    if (!keep) return;
-    keep.value = JSON.stringify([...document.querySelectorAll<HTMLInputElement>('input[data-keep]')].filter((c) => c.checked).map((c) => c.value));
-  };
-  document.querySelectorAll('input[data-keep]').forEach((c) => c.addEventListener('change', sync));
+  const wrap = document.querySelector<HTMLElement>('[data-vendor-gallery]');
+  if (wrap) {
+    const jsonInput = wrap.querySelector<HTMLInputElement>('#images_json')!;
+    const gallery = wrap.querySelector<HTMLElement>('[data-gallery]')!;
+    const countEl = wrap.querySelector<HTMLElement>('[data-current-count]')!;
+    const emptyHint = wrap.querySelector<HTMLElement>('[data-empty-hint]')!;
+    const dropZone = wrap.querySelector<HTMLElement>('[data-drop-zone]')!;
+    const fileInput = wrap.querySelector<HTMLInputElement>('#vendor-photos-input')!;
+    const progressWrap = wrap.querySelector<HTMLElement>('[data-upload-progress]')!;
+    const progressFill = wrap.querySelector<HTMLElement>('[data-progress-fill]')!;
+    const progressText = wrap.querySelector<HTMLElement>('[data-progress-text]')!;
+    const progressPct = wrap.querySelector<HTMLElement>('[data-progress-percent]')!;
+
+    let list: string[] = [];
+    try { list = JSON.parse(jsonInput.value || '[]'); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+
+    let dragIdx: number | null = null;
+
+    const isVideoSrc = (src: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src);
+
+    const render = () => {
+      jsonInput.value = JSON.stringify(list);
+      countEl.textContent = String(list.length);
+      emptyHint.style.display = list.length > 0 ? 'none' : 'block';
+      gallery.innerHTML = '';
+
+      list.forEach((src, idx) => {
+        const isVid = isVideoSrc(src);
+        const item = document.createElement('div');
+        item.className = 'gallery-item';
+        item.draggable = true;
+        item.dataset.index = String(idx);
+        item.innerHTML = `
+          <div class="img-wrap">
+            ${isVid
+              ? `<video src="${src}" muted preload="metadata" playsinline style="width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000;"></video><span class="video-badge">▶ Video</span>`
+              : `<img src="${src}" alt="" loading="lazy" />`}
+            ${idx === 0 && !isVid ? '<span class="cover-badge">★ Cover</span>' : ''}
+          </div>
+          <div class="item-bar">
+            ${idx > 0 ? '<button type="button" class="action-btn action-cover">Set First</button>' : '<span class="cover-label">Primary</span>'}
+            <button type="button" class="action-btn action-del" aria-label="Remove item">✕</button>
+          </div>
+        `;
+        item.querySelector('.action-del')?.addEventListener('click', () => {
+          list.splice(idx, 1);
+          render();
+        });
+        item.querySelector('.action-cover')?.addEventListener('click', () => {
+          const [picked] = list.splice(idx, 1);
+          list.unshift(picked);
+          render();
+        });
+        item.addEventListener('dragstart', (e) => {
+          dragIdx = idx;
+          item.classList.add('dragging');
+          e.dataTransfer?.setData('text/plain', String(idx));
+        });
+        item.addEventListener('dragend', () => {
+          dragIdx = null;
+          item.classList.remove('dragging');
+          gallery.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+        });
+        item.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (dragIdx !== null && dragIdx !== idx) item.classList.add('drag-over');
+        });
+        item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+        item.addEventListener('drop', (e) => {
+          e.preventDefault();
+          item.classList.remove('drag-over');
+          if (dragIdx === null || dragIdx === idx) return;
+          const [moved] = list.splice(dragIdx, 1);
+          list.splice(idx, 0, moved);
+          dragIdx = null;
+          render();
+        });
+        gallery.appendChild(item);
+      });
+    };
+
+    const uploadFiles = (files: FileList | File[]) => {
+      const arr = [...files].filter(
+        (f) => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name)
+      );
+      if (!arr.length) return;
+      const fd = new FormData();
+      const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]');
+      fd.append('hint', nameInput?.value || 'vendor-product');
+      for (const f of arr) fd.append('files', f);
+
+      progressWrap.style.display = 'grid';
+      progressFill.style.width = '10%';
+      progressText.textContent = `Uploading ${arr.length} file${arr.length > 1 ? 's' : ''}...`;
+      progressPct.textContent = '10%';
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/vendor/upload');
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const pct = Math.min(90, Math.round((ev.loaded / ev.total) * 90));
+        progressFill.style.width = `${pct}%`;
+        progressPct.textContent = `${pct}%`;
+      };
+      xhr.onload = () => {
+        try {
+          const res = JSON.parse(xhr.responseText);
+          if (res.ok && Array.isArray(res.urls)) {
+            list.push(...res.urls);
+            render();
+            progressFill.style.width = '100%';
+            progressPct.textContent = '100%';
+            progressText.textContent = 'Uploaded!';
+            setTimeout(() => { progressWrap.style.display = 'none'; }, 900);
+            fileInput.value = '';
+            return;
+          }
+          alert(res.error || 'Photo upload failed.');
+        } catch {
+          alert('Photo upload failed.');
+        }
+        progressWrap.style.display = 'none';
+      };
+      xhr.onerror = () => {
+        alert('Photo upload failed.');
+        progressWrap.style.display = 'none';
+      };
+      xhr.send(fd);
+    };
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.length) uploadFiles(fileInput.files);
+    });
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-active'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-active'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-active');
+      if (e.dataTransfer?.files?.length) uploadFiles(e.dataTransfer.files);
+    });
+    render();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-doc-field]').forEach((wrap) => {
+    const hidden = wrap.querySelector<HTMLInputElement>('[data-doc-value]');
+    const current = wrap.querySelector<HTMLElement>('[data-doc-current]');
+    const removeBtn = wrap.querySelector<HTMLButtonElement>('[data-doc-remove]');
+    if (!hidden || !current || !removeBtn) return;
+    removeBtn.addEventListener('click', () => {
+      hidden.value = '';
+      current.remove();
+    });
+  });
 </script>

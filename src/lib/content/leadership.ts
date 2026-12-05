@@ -39,7 +39,7 @@ export const LEADERS: Leader[] = [
     name: 'Mr. Shubham Virnodkar',
     role: 'Head of Legal, Finance & Governance',
     area: 'Finance & Governance',
-    founder: true,
+    founder: false,
     photo: shubham,
     focus: '50% 22%',
     vision: [

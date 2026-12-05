@@ -1,6 +1,7 @@
-import { db, json } from '../db';
+import { db, json, txImmediate } from '../db';
+import { slugify } from '../format';
 import { resolveImage } from '../images';
-import { ALLOCATION_SELECT, SHIP_BY_HOURS, fulfil, setStock, removeStockRow, type AllocationView } from './stock';
+import { ALLOCATION_SELECT, SHIP_BY_HOURS, fulfil, setStock, setTracking, removeStockRow, type AllocationView } from './stock';
 
 /**
  * Read models and actions for the vendor's Seller Hub. Every function is scoped to one
@@ -155,12 +156,14 @@ export interface Listing {
   slug: string;
   image: string;
   sku: string;
-  /** Vendor's own supply price per unit (GST-incl). null = not set yet. */
+  /** Vendor's own price per unit (GST-incl). null = not set yet. */
   price: number | null;
+  mrp: number | null;
   qty: number;
   reserved: number;
   available: number;
   updated_at: string;
+  isOwnProduct: boolean;
 }
 
 const RESERVED = `COALESCE((SELECT SUM(a.qty) FROM inv_allocations a WHERE a.source_id = st.source_id AND a.product_id = st.product_id
@@ -170,6 +173,7 @@ export function listings(sourceId: number): Listing[] {
   const rows = D()
     .prepare(
       `SELECT st.product_id, st.sku, st.price, st.qty, st.updated_at, p.name, p.category, p.slug, p.image AS p_image, p.images AS p_images,
+              p.price AS retail_price, p.mrp, p.vendor_source_id,
               ${RESERVED} AS reserved
        FROM inv_stock st JOIN products p ON p.id = st.product_id
        WHERE st.source_id = ? ORDER BY p.name COLLATE NOCASE`,
@@ -182,11 +186,13 @@ export function listings(sourceId: number): Listing[] {
     slug: r.slug,
     image: productImage(r.p_image, r.p_images),
     sku: r.sku,
-    price: r.price ?? null,
+    price: r.price ?? r.retail_price ?? null,
+    mrp: r.mrp ?? null,
     qty: r.qty,
     reserved: r.reserved,
     available: Math.max(0, r.qty - r.reserved),
     updated_at: r.updated_at,
+    isOwnProduct: r.vendor_source_id === sourceId,
   }));
 }
 
@@ -234,22 +240,35 @@ export function removeListing(vendor: { id: number; name: string }, productId: n
     .get(vendor.id, productId);
   if (open) throw new Error('This product has orders waiting to ship. Ship or cancel them first.');
   removeStockRow(vendor.id, productId, `Vendor: ${vendor.name}`);
+  D().prepare('UPDATE products SET published = 0, in_stock = 0 WHERE id = ? AND vendor_source_id = ?').run(productId, vendor.id);
 }
 
 /* --------------------------- Supply price --------------------------- */
 
-/** Saves the vendor's own per-unit price (GST-inclusive). null clears it. Never touches the retail price. */
+/** Saves the vendor's own per-unit price (GST-inclusive). For vendor-owned products, also updates the storefront price. */
 export function saveSupplyPrices(vendor: { id: number }, edits: { productId: number; price: number | null }[]) {
   const d = D();
   const cur = new Map(
-    (d.prepare('SELECT product_id, price FROM inv_stock WHERE source_id = ?').all(vendor.id) as { product_id: number; price: number | null }[]).map((r) => [r.product_id, r.price]),
+    (
+      d
+        .prepare(
+          `SELECT st.product_id, st.price, p.vendor_source_id
+           FROM inv_stock st JOIN products p ON p.id = st.product_id
+           WHERE st.source_id = ?`,
+        )
+        .all(vendor.id) as { product_id: number; price: number | null; vendor_source_id: number | null }[]
+    ).map((r) => [r.product_id, r]),
   );
   let n = 0;
   for (const e of edits) {
-    if (!cur.has(e.productId)) continue;
+    const row = cur.get(e.productId);
+    if (!row) continue;
     const price = e.price == null || !Number.isFinite(e.price) ? null : Math.max(0, Math.min(10_000_000, Math.round(e.price)));
-    if (price === cur.get(e.productId)) continue;
+    if (price === row.price) continue;
     d.prepare('UPDATE inv_stock SET price = ? WHERE source_id = ? AND product_id = ?').run(price, vendor.id, e.productId);
+    if (row.vendor_source_id === vendor.id && price != null && price > 0) {
+      d.prepare('UPDATE products SET price = ? WHERE id = ? AND vendor_source_id = ?').run(price, e.productId, vendor.id);
+    }
     n++;
   }
   return n;
@@ -367,4 +386,141 @@ export function submitListing(vendor: { id: number }, f: Record<string, unknown>
 export function withdrawListing(vendor: { id: number }, id: number) {
   const r = D().prepare("DELETE FROM inv_listing_requests WHERE id = ? AND source_id = ? AND status != 'APPROVED'").run(id, vendor.id);
   if (!r.changes) throw new Error('That listing can no longer be withdrawn.');
+}
+
+/* ------------------------- Direct Vendor Products ------------------------- */
+
+export interface VendorProduct {
+  id: number;
+  slug: string;
+  name: string;
+  category: string;
+  summary: string;
+  price: number | null;
+  mrp: number | null;
+  condition: string;
+  warranty: string;
+  hsn: string;
+  gst_rate: number;
+  images: string[];
+  video: string;
+  qty: number;
+  sku: string;
+  in_stock: number;
+  published: number;
+}
+
+function uniqueVendorSlug(base: string, excludeId = 0): string {
+  const d = D();
+  const root = slugify(base).slice(0, 70).replace(/-+$/, '') || 'product';
+  let slug = root;
+  for (let n = 2; d.prepare('SELECT 1 FROM products WHERE slug = ? AND id != ?').get(slug, excludeId); n++) {
+    slug = `${root}-${n}`;
+  }
+  return slug;
+}
+
+export function vendorProducts(sourceId: number): VendorProduct[] {
+  const rows = D()
+    .prepare(
+      `SELECT p.id, p.slug, p.name, p.category, p.summary, p.price, p.mrp, p.condition, p.warranty, p.hsn, p.gst_rate,
+              p.image, p.images, p.video, p.in_stock, p.published, COALESCE(st.qty, 0) AS qty, COALESCE(st.sku, '') AS sku
+       FROM products p
+       LEFT JOIN inv_stock st ON st.product_id = p.id AND st.source_id = ?
+       WHERE p.vendor_source_id = ?
+       ORDER BY p.id DESC`,
+    )
+    .all(sourceId, sourceId) as any[];
+  return rows.map((r) => {
+    let imgs = json<string[]>(r.images, []);
+    if (!imgs.length && r.image) imgs = [r.image];
+    return { ...r, images: imgs };
+  });
+}
+
+export function vendorProduct(sourceId: number, productId: number): VendorProduct | undefined {
+  const r = D()
+    .prepare(
+      `SELECT p.id, p.slug, p.name, p.category, p.summary, p.price, p.mrp, p.condition, p.warranty, p.hsn, p.gst_rate,
+              p.image, p.images, p.video, p.in_stock, p.published, COALESCE(st.qty, 0) AS qty, COALESCE(st.sku, '') AS sku
+       FROM products p
+       LEFT JOIN inv_stock st ON st.product_id = p.id AND st.source_id = ?
+       WHERE p.id = ? AND p.vendor_source_id = ?`,
+    )
+    .get(sourceId, productId, sourceId) as any;
+  if (!r) return undefined;
+  let imgs = json<string[]>(r.images, []);
+  if (!imgs.length && r.image) imgs = [r.image];
+  return { ...r, images: imgs };
+}
+
+/** Vendor directly creates or updates their own product, publishing it to the main website /products section. */
+export function upsertVendorProduct(
+  vendor: { id: number; name: string },
+  f: Record<string, unknown>,
+  images: string[],
+  editProductId = 0,
+): { productId: number; slug: string } {
+  const s = (k: string, max = 200) => String(f[k] ?? '').trim().slice(0, max);
+  const name = s('name', 160);
+  if (name.length < 3) throw new Error('Enter the full product name.');
+  const category = s('category', 60) || 'Laptops';
+  const price = money(f.price);
+  if (price == null || price <= 0) throw new Error('Enter the selling price (₹).');
+  const mrp = money(f.mrp);
+  if (mrp != null && mrp < price) throw new Error('MRP cannot be lower than the selling price.');
+  const gst = Math.trunc(Number(f.gst_rate) || 0);
+  if (![0, 5, 12, 18, 28].includes(gst)) throw new Error('Choose a GST rate.');
+  const qty = Math.max(0, Math.min(100000, Math.trunc(Number(f.qty) || 0)));
+  if (!images.length) throw new Error('Upload at least one product photo or video.');
+  const cleanImages = images.filter((u) => typeof u === 'string' && u.trim());
+  const coverImage = cleanImages.find((u) => !/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) || cleanImages[0] || '';
+  const video = s('video', 300);
+  const condition = ['New', 'Refurbished', 'Open box', 'Used'].includes(s('condition')) ? s('condition') : 'New';
+  const summary = s('summary', 2000);
+  const warranty = s('warranty', 120);
+  const hsn = s('hsn', 10).replace(/\D/g, '');
+  const sku = s('sku', 60);
+  const inStock = qty > 0 ? 1 : 0;
+
+  const d = D();
+  let productId = editProductId;
+  let slug = '';
+
+  if (editProductId > 0) {
+    const existing = vendorProduct(vendor.id, editProductId);
+    if (!existing) throw new Error('Product not found in your vendor account.');
+    slug = existing.slug;
+    txImmediate(() => {
+      d.prepare(
+        `UPDATE products
+         SET name = ?, category = ?, summary = ?, price = ?, mrp = ?, condition = ?,
+             image = ?, images = ?, video = ?, warranty = ?, hsn = ?, gst_rate = ?, in_stock = ?, published = 1
+         WHERE id = ? AND vendor_source_id = ?`,
+      ).run(
+        name, category, summary, price, mrp, condition,
+        coverImage, JSON.stringify(cleanImages), video, warranty, hsn, gst, inStock,
+        editProductId, vendor.id,
+      );
+    });
+  } else {
+    slug = uniqueVendorSlug(name);
+    txImmediate(() => {
+      const res = d
+        .prepare(
+          `INSERT INTO products (slug, name, category, summary, price, mrp, condition, image, images, video, warranty, hsn, gst_rate, in_stock, published, sort, vendor_source_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`,
+        )
+        .run(
+          slug, name, category, summary, price, mrp, condition,
+          coverImage, JSON.stringify(cleanImages), video, warranty, hsn, gst, inStock, vendor.id,
+        );
+      productId = Number(res.lastInsertRowid);
+    });
+  }
+
+  setTracking(productId, true);
+  setStock(vendor.id, [{ productId, qty, sku }], 'SET', `Vendor: ${vendor.name}`, editProductId ? 'Vendor updated product' : 'Vendor added product');
+  d.prepare('UPDATE inv_stock SET price = ? WHERE source_id = ? AND product_id = ?').run(price, vendor.id, productId);
+  return { productId, slug };
 }

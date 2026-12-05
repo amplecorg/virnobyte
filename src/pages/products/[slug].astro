@@ -89,10 +89,26 @@ function calcDiscount(price: number | null, mrp: number | null) {
   return Math.round(((mrp - price) / mrp) * 100);
 }
 
+const isVideoUrl = (u: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u);
 const rawList = Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []);
-const resolvedPhotos = getPhotoUrls(rawList);
-const photoUrls = resolvedPhotos.length ? resolvedPhotos : ['/virnobyte-circuit-board.webp'];
-const hasMultiple = photoUrls.length > 1;
+const mediaItems: { kind: 'image' | 'video'; url: string }[] = [];
+for (const entry of rawList) {
+  if (!entry) continue;
+  if (isVideoUrl(entry)) {
+    mediaItems.push({ kind: 'video', url: entry });
+  } else {
+    const res = resolveImage(entry);
+    mediaItems.push({ kind: 'image', url: res.kind === 'upload' ? res.src : res.meta.src });
+  }
+}
+if (p.video && !mediaItems.some((m) => m.url === p.video)) {
+  mediaItems.push({ kind: 'video', url: p.video });
+}
+const photoUrls = mediaItems.filter((m) => m.kind === 'image').map((m) => m.url);
+if (!photoUrls.length) photoUrls.push('/virnobyte-circuit-board.webp');
+if (!mediaItems.length) mediaItems.push({ kind: 'image', url: '/virnobyte-circuit-board.webp' });
+const firstItem = mediaItems[0];
+const hasMultiple = mediaItems.length > 1;
 
 // Parse multiline summary into specifications
 function parseSpecs(summary: string) {
@@ -161,9 +177,21 @@ const crumbs = [
               <img
                 id="fk-detail-main-img"
                 class="fk-detail-main-img"
-                src={photoUrls[0]}
+                src={firstItem.kind === 'image' ? firstItem.url : photoUrls[0]}
                 alt={p.name}
+                style={firstItem.kind === 'video' ? 'display:none;' : undefined}
               />
+              {mediaItems.some((m) => m.kind === 'video') && (
+                <video
+                  id="fk-detail-main-video"
+                  class="fk-detail-main-video"
+                  src={firstItem.kind === 'video' ? firstItem.url : mediaItems.find((m) => m.kind === 'video')!.url}
+                  controls
+                  preload="metadata"
+                  playsinline
+                  style={firstItem.kind === 'video' ? 'display:block;' : 'display:none;'}
+                />
+              )}
 
               {discount && (
                 <div class="fk-detail-discount-badge">
@@ -182,29 +210,42 @@ const crumbs = [
 
               {hasMultiple && (
                 <span class="fk-detail-counter">
-                  <span id="fk-counter-active">1</span> / {photoUrls.length}
+                  <span id="fk-counter-active">1</span> / {mediaItems.length}
                 </span>
               )}
 
-              <div class="fk-zoom-hint">
+              <div class="fk-zoom-hint" id="fk-zoom-hint" style={firstItem.kind === 'video' ? 'display:none;' : undefined}>
                 <Icon name="search" size={13} />
                 <span>Hover to inspect • Click for full screen</span>
               </div>
             </div>
 
-            {/* Thumbnail Strip */}
+            {/* Thumbnail Strip (exact sequence of photos + videos) */}
             {hasMultiple && (
               <div class="fk-detail-thumbs" id="fk-detail-thumbs" aria-label="Product thumbnails">
-                {photoUrls.map((url, idx) => (
-                  <button
-                    type="button"
-                    class:list={['fk-detail-thumb-btn', { active: idx === 0 }]}
-                    data-index={idx}
-                    aria-label={`View photo ${idx + 1}`}
-                  >
-                    <img src={url} alt="" loading="lazy" />
-                  </button>
-                ))}
+                {mediaItems.map((item, idx) =>
+                  item.kind === 'video' ? (
+                    <button
+                      type="button"
+                      class:list={['fk-detail-thumb-btn', 'fk-thumb-video', { active: idx === 0 }]}
+                      data-video={item.url}
+                      data-index={idx}
+                      aria-label={`Play product video ${idx + 1}`}
+                    >
+                      <video src={item.url} muted preload="metadata" playsinline style="width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000;" />
+                      <span class="fk-thumb-play" aria-hidden="true">▶</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      class:list={['fk-detail-thumb-btn', { active: idx === 0 }]}
+                      data-index={idx}
+                      aria-label={`View photo ${idx + 1}`}
+                    >
+                      <img src={item.url} alt="" loading="lazy" />
+                    </button>
+                  ),
+                )}
               </div>
             )}
           </div>
@@ -237,7 +278,13 @@ const crumbs = [
         <div class="fk-detail-right">
           <div class="fk-brand-line">
             <span class="fk-brand-tag">Visit {p.category} Store</span>
-            <span class="fk-sku-pill">ID: {p.slug}</span>
+            <span class="fk-sku-pill">Product ID: #{p.id} · {p.slug}</span>
+            {p.vendor_name && (
+              <>
+                <span class="fk-sep-dot">•</span>
+                <span class="fk-sku-pill">Vendor code: {p.vendor_name}</span>
+              </>
+            )}
           </div>
 
           <h1 class="fk-detail-title">{p.name}</h1>
@@ -620,6 +667,37 @@ const crumbs = [
     max-height: 92%;
     object-fit: contain;
     transition: transform 0.2s cubic-bezier(0.2, 0, 0.2, 1);
+  }
+  .fk-detail-main-video {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    background: #000;
+    border-radius: inherit;
+    z-index: 2;
+  }
+  .fk-thumb-video {
+    position: relative;
+  }
+  .fk-thumb-video img {
+    filter: brightness(0.72);
+  }
+  .fk-thumb-play {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgb(11 23 36 / 0.85);
+    color: #fff;
+    font-size: 11px;
+    display: grid;
+    place-items: center;
+    padding-left: 2px;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
   }
 
   .fk-detail-discount-badge {
@@ -1461,6 +1539,8 @@ const crumbs = [
   // ── Detail Page Gallery & Hover Loupe ───────────────────────
   const stage = document.getElementById('fk-detail-stage');
   const mainImg = document.getElementById('fk-detail-main-img') as HTMLImageElement | null;
+  const mainVideo = document.getElementById('fk-detail-main-video') as HTMLVideoElement | null;
+  const zoomHint = document.getElementById('fk-zoom-hint');
   const thumbBtns = document.querySelectorAll<HTMLButtonElement>('.fk-detail-thumb-btn');
   const counterActive = document.getElementById('fk-counter-active');
   const wishlistBtn = document.getElementById('fk-wishlist-toggle');
@@ -1475,11 +1555,12 @@ const crumbs = [
   if (stage && mainImg) {
     let isHovered = false;
     stage.addEventListener('mouseenter', () => {
+      if (mainVideo && mainVideo.style.display !== 'none') return;
       isHovered = true;
     });
 
     stage.addEventListener('mousemove', (e) => {
-      if (!isHovered) return;
+      if (!isHovered || (mainVideo && mainVideo.style.display !== 'none')) return;
       const rect = stage.getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * 100;
       const y = ((e.clientY - rect.top) / rect.height) * 100;
@@ -1494,16 +1575,36 @@ const crumbs = [
     });
   }
 
-  // Thumbnail Click / Hover Switcher
+  // Thumbnail Click / Hover Switcher (Photos + Multiple Videos)
   thumbBtns.forEach((btn) => {
+    const videoSrc = btn.dataset.video;
     const handleSwitch = () => {
-      const img = btn.querySelector('img');
-      if (img && mainImg) {
-        mainImg.style.opacity = '0.35';
-        setTimeout(() => {
-          mainImg.src = img.src;
-          mainImg.style.opacity = '1';
-        }, 120);
+      if (videoSrc && mainVideo && mainImg) {
+        mainImg.style.display = 'none';
+        if (zoomHint) zoomHint.style.display = 'none';
+        if (mainVideo.getAttribute('src') !== videoSrc) {
+          mainVideo.src = videoSrc;
+          mainVideo.load();
+        }
+        mainVideo.style.display = 'block';
+        mainVideo.play().catch(() => {});
+      } else {
+        if (mainVideo) {
+          mainVideo.pause();
+          mainVideo.style.display = 'none';
+        }
+        if (mainImg) {
+          mainImg.style.display = 'block';
+          const img = btn.querySelector('img');
+          if (img) {
+            mainImg.style.opacity = '0.35';
+            setTimeout(() => {
+              mainImg.src = img.src;
+              mainImg.style.opacity = '1';
+            }, 120);
+          }
+        }
+        if (zoomHint) zoomHint.style.display = '';
       }
       thumbBtns.forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
@@ -1513,7 +1614,7 @@ const crumbs = [
     };
 
     btn.onclick = handleSwitch;
-    btn.onmouseenter = handleSwitch;
+    if (!videoSrc) btn.onmouseenter = handleSwitch;
   });
 
   // ── Amazon Suggestions Carousel Navigation ─────────────────

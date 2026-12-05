@@ -2,27 +2,75 @@
 import Auth from '@/layouts/Auth.astro';
 import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
-import { authenticate, createSession, rateLimit } from '@/lib/auth';
+import { authenticate, createSession, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp } from '@/lib/auth';
 
 const next = Astro.url.searchParams.get('next');
 const reset = Astro.url.searchParams.get('reset');
 const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
 let error = '';
+let infoMsg = '';
 let email = '';
+let otpStep = false;
+let otp = '';
+let sentTo = '';
+let devCode: string | undefined = undefined;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? 'start');
   email = String(form.get('email') ?? '').trim();
-  const password = String(form.get('password') ?? '');
-  if (!rateLimit(`login:${Astro.clientAddress}`, 10, 15 * 60_000)) {
-    error = 'Too many sign-in attempts. Wait 15 minutes and try again.';
+
+  if (action === 'verify') {
+    otpStep = true;
+    sentTo = maskEmail(email);
+    otp = String(form.get('otp') ?? '').trim();
+    if (!rateLimit(`login-otp:${Astro.clientAddress}:${email.toLowerCase()}`, 10, 15 * 60_000)) {
+      error = 'Too many OTP attempts. Wait 15 minutes and try again.';
+    } else {
+      const check = verifyAuthOtp<{ userId?: number; role?: string }>('login', email, otp);
+      if (!check.ok || !check.payload?.userId) {
+        error = check.error || 'Invalid or expired OTP.';
+      } else {
+        const isSecure = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
+        createSession(Astro.cookies, check.payload.userId, isSecure);
+        return Astro.redirect(safeNext ?? (check.payload.role === 'admin' ? '/admin' : '/account'), 303);
+      }
+    }
+  } else if (action === 'resend') {
+    otpStep = true;
+    sentTo = maskEmail(email);
+    const res = await sendAuthOtp({ purpose: 'login', email, resend: true });
+    if (!res.ok) {
+      error = res.error || 'Could not resend OTP.';
+    } else {
+      infoMsg = 'A new 6-digit OTP has been sent.';
+      sentTo = res.sentTo || sentTo;
+      devCode = res.devCode;
+    }
   } else {
-    const user = authenticate(email, password);
-    if (!user) error = 'That email and password do not match an account.';
-    else {
-      const isSecure = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
-      createSession(Astro.cookies, user.id, isSecure);
-      return Astro.redirect(safeNext ?? (user.role === 'admin' ? '/admin' : '/account'), 303);
+    const password = String(form.get('password') ?? '');
+    if (!rateLimit(`login:${Astro.clientAddress}`, 10, 15 * 60_000)) {
+      error = 'Too many sign-in attempts. Wait 15 minutes and try again.';
+    } else {
+      const user = authenticate(email, password);
+      if (!user) {
+        error = 'That email and password do not match an account.';
+      } else {
+        const res = await sendAuthOtp({
+          purpose: 'login',
+          email: user.email,
+          name: user.name,
+          phone: user.phone,
+          payload: { userId: user.id, role: user.role },
+        });
+        if (!res.ok) {
+          error = res.error || 'Could not send login OTP. Please try again.';
+        } else {
+          otpStep = true;
+          sentTo = res.sentTo || maskEmail(user.email);
+          devCode = res.devCode;
+        }
+      }
     }
   }
 }
@@ -47,16 +95,55 @@ const googleError = (Astro.url.searchParams.get('google_error') ?? '').slice(0, 
     </p>
   )}
   {error && <p class="alert alert--error" role="alert">{error}</p>}
+  {infoMsg && <p class="alert alert--ok" role="status">{infoMsg}</p>}
   {googleError && <p class="alert alert--error" role="alert">{googleError}</p>}
-  <GoogleButton next={safeNext} />
-  <form method="post">
-    <Field label="Email" name="email" type="email" required autocomplete="email" value={email} />
-    <Field label="Password" name="password" type="password" required autocomplete="current-password" />
-    <div style="display: flex; justify-content: flex-end; margin-top: -0.5rem; margin-bottom: 0.25rem;">
-      <a href="/account/forgot-password" class="small muted">Forgot password?</a>
+  {otpStep ? (
+    <div>
+      <p class="alert alert--ok" role="status">
+        We sent a 6-digit login OTP to <strong>{sentTo}</strong>. Enter it below to finish signing in.
+      </p>
+      {devCode && (
+        <div class="alert" style="margin-top: 0.75rem; background: #e0f2fe; border-color: #7dd3fc; color: #0369a1;">
+          <strong>Testing on this computer only:</strong> your 6-digit OTP is <strong>{devCode}</strong>.
+        </div>
+      )}
+      <form method="post" novalidate style="margin-top: 1rem;">
+        <input type="hidden" name="action" value="verify" />
+        <input type="hidden" name="email" value={email} />
+        <Field
+          label="6-Digit Login OTP"
+          name="otp"
+          type="text"
+          required
+          autocomplete="one-time-code"
+          value={otp}
+          hint="Valid for 10 minutes. Check your email inbox/spam or SMS."
+        />
+        <button class="btn btn--block" type="submit">{isCheckout ? 'Verify OTP & Continue to Checkout' : 'Verify OTP & Sign in'}</button>
+      </form>
+      <form method="post" style="margin-top: 0.75rem;">
+        <input type="hidden" name="action" value="resend" />
+        <input type="hidden" name="email" value={email} />
+        <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button>
+      </form>
+      <p class="small muted" style="margin-top: 1rem;">
+        <a href={Astro.url.pathname + Astro.url.search}>Back to sign in</a>
+      </p>
     </div>
-    <button class="btn btn--block" type="submit">{isCheckout ? 'Sign in & Continue to Checkout' : 'Sign in'}</button>
-  </form>
+  ) : (
+    <>
+      <GoogleButton next={safeNext} />
+      <form method="post">
+        <input type="hidden" name="action" value="start" />
+        <Field label="Email" name="email" type="email" required autocomplete="email" value={email} />
+        <Field label="Password" name="password" type="password" required autocomplete="current-password" />
+        <div style="display: flex; justify-content: flex-end; margin-top: -0.5rem; margin-bottom: 0.25rem;">
+          <a href="/account/forgot-password" class="small muted">Forgot password?</a>
+        </div>
+        <button class="btn btn--block" type="submit">{isCheckout ? 'Send OTP & Continue' : 'Send OTP & Sign in'}</button>
+      </form>
+    </>
+  )}
   <p class="small muted">
     New here? <a href={`/account/register${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>Create an account</a>.
   </p>

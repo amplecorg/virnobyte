@@ -19,6 +19,7 @@ const LEGACY: Record<string, string> = {
   '/our-certificates': '/about#certificates',
   '/our-leadership-vision': '/about',
   '/about-us': '/about',
+  '/it-annual-maintenance-contract-amc-terms-and-conditions': '/terms-and-conditions',
   '/product/canon-printer': '/products',
   '/product/basic-plan': '/membership',
   '/product/professional-it-support': '/membership',
@@ -31,7 +32,6 @@ const GONE_LEGACY = new Set([
   '/our-services',
   '/quality-it-hardware-services-2',
   '/cpu-desktop-and-laptop-repair-policy',
-  '/it-annual-maintenance-contract-amc-terms-and-conditions',
   '/board-committee',
 ]);
 
@@ -50,8 +50,20 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   // Use the raw request path: Astro may normalise ctx.url's trailing slash.
   const pathname = new URL(ctx.request.url).pathname;
 
-  // Canonicalise: lowercase, no trailing slash, no duplicate slashes (static assets excluded).
-  if (!pathname.startsWith('/_') && !pathname.startsWith('/uploads/') && ctx.request.method === 'GET') {
+  // Enforce primary domain (https://virnobyte.com) and canonical path in a single 301 hop (no redirect chains).
+  const rawHost = (ctx.request.headers.get('x-forwarded-host') || ctx.request.headers.get('host') || url.host)
+    .toLowerCase()
+    .split(',')[0]
+    .trim()
+    .replace(/:\d+$/, '');
+  const rawProto = (ctx.request.headers.get('x-forwarded-proto') || url.protocol.replace(':', ''))
+    .toLowerCase()
+    .split(',')[0]
+    .trim();
+  const isProdDomain = rawHost === 'virnobyte.com' || rawHost === 'www.virnobyte.com';
+  const needsDomainRedirect = isProdDomain && (rawHost === 'www.virnobyte.com' || rawProto === 'http');
+
+  if ((ctx.request.method === 'GET' || ctx.request.method === 'HEAD') && !pathname.startsWith('/_') && !pathname.startsWith('/uploads/')) {
     let clean = pathname.replace(/\/{2,}/g, '/');
     if (clean.length > 1 && clean.endsWith('/')) clean = clean.replace(/\/+$/, '');
     if (!PRIVATE.test(clean)) clean = clean.toLowerCase();
@@ -66,9 +78,14 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
       });
     }
     const target = LEGACY[clean] ?? clean;
+    if (needsDomainRedirect) {
+      return ctx.redirect(`https://virnobyte.com${target}${url.search}`, 301);
+    }
     if (target !== pathname) {
       return ctx.redirect(target + url.search, 301);
     }
+  } else if (needsDomainRedirect && (ctx.request.method === 'GET' || ctx.request.method === 'HEAD')) {
+    return ctx.redirect(`https://virnobyte.com${pathname}${url.search}`, 301);
   }
 
   // Content negotiation for AI agents: return clean, token-efficient Markdown if requested

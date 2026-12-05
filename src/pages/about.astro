@@ -181,7 +181,7 @@ const CERTIFICATES = [
         <div class="card mv">
           <h2>Our vision</h2>
           <p>{COMPANY_VISION}</p>
-          <a class="mv-link" href="#vision">Read the vision of our leadership ↓</a>
+          <a class="mv-link" href="#leadership">Meet our leadership &amp; vision ↓</a>
         </div>
       </div>
     </div>
@@ -206,19 +206,19 @@ const CERTIFICATES = [
     </div>
   </section>
 
-  <!-- ── Leadership ───────────────────────────────────────────── -->
+  <!-- ── Leadership & Vision (merged) ─────────────────────────── -->
   <section class="section lead-section" aria-labelledby="leadership-h" id="leadership">
     <div class="wrap">
       <div class="section-head" data-reveal>
-        <span class="eyebrow">Leadership</span>
-        <h2 id="leadership-h">The people behind {co.legalName}</h2>
-        <p class="lede">Founded by Saurabh and Shubham Virnodkar, Virnobyte is led by a four-member team covering technology, finance and governance, client relationships, and people.</p>
+        <span class="eyebrow">Leadership &amp; Vision</span>
+        <h2 id="leadership-h">The people and vision behind {co.legalName}</h2>
+        <p class="lede">Founded by Saurabh Virnodkar, Virnobyte is led by a four-member team covering technology, finance and governance, client relationships, and people.</p>
       </div>
       <ul class="leaders">
         {
-          LEADERS.map((l) => (
-            <li class="leader" data-reveal>
-              <a href={`#vision-${l.slug}`} class="leader-photo" aria-label={`Read the vision of ${l.name}`}>
+          LEADERS.map((l, idx) => (
+            <li class="leader" id={`vision-${l.slug}`} data-reveal style={`--stagger:${idx}`}>
+              <div class="leader-photo">
                 <Picture
                   src={l.photo}
                   alt={`${l.name}, ${l.role}, ${co.legalName}`}
@@ -228,51 +228,38 @@ const CERTIFICATES = [
                   loading="lazy"
                   style={`object-position:${l.focus}`}
                 />
-                {l.founder && <span class="leader-badge">Co-Founder</span>}
-              </a>
+                <div class="leader-overlay" aria-hidden="true" />
+                {l.founder && <span class="leader-badge">Founder</span>}
+              </div>
               <div class="leader-body">
-                <h3>{l.name}</h3>
-                <p class="leader-role">{l.role}</p>
+                <div class="leader-meta">
+                  <h3>{l.name}</h3>
+                  <p class="leader-role">{l.role}</p>
+                </div>
+                <blockquote class="leader-vision">
+                  <p class="leader-quote">“{l.vision[0]}”</p>
+                  {l.vision.length > 1 && (
+                    <div class="leader-more" data-vision-panel>
+                      <div class="leader-more-inner">
+                        {l.vision.slice(1).map((para) => <p>{para}</p>)}
+                        <footer class="leader-sign">— {l.name}, {l.role}, {co.legalName}</footer>
+                      </div>
+                    </div>
+                  )}
+                </blockquote>
+                {l.vision.length > 1 && (
+                  <button type="button" class="leader-toggle" data-vision-toggle aria-expanded="false">
+                    <span>Read full vision</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                )}
               </div>
             </li>
           ))
         }
       </ul>
-    </div>
-  </section>
-
-  <!-- ── Vision from the leadership ──────────────────────────────── -->
-  <section class="section section--white vision-section" aria-labelledby="vision-h" id="vision">
-    <div class="wrap">
-      <div class="section-head" data-reveal>
-        <span class="eyebrow">Vision</span>
-        <h2 id="vision-h">Where Virnobyte is going</h2>
-        <p class="lede">Each member of the leadership team on the company they are building.</p>
-      </div>
-      <div class="visions">
-        {
-          LEADERS.map((l) => (
-            <article class="vision" id={`vision-${l.slug}`} data-reveal>
-              <header class="vision-who">
-                <Picture src={l.photo} alt="" formats={['avif', 'webp']} widths={[160]} sizes="56px" loading="lazy" class="vision-avatar" style={`object-position:${l.focus}`} />
-                <div>
-                  <strong>{l.name}</strong>
-                  <span>{l.role}{l.founder ? ' · Co-Founder' : ''}</span>
-                </div>
-                <span class="vision-area">{l.area}</span>
-              </header>
-              <blockquote>
-                <p class="vision-lead">“{l.vision[0]}</p>
-                <details>
-                  <summary>Read the full vision</summary>
-                  {l.vision.slice(1).map((para, i, a) => <p>{para}{i === a.length - 1 ? '”' : ''}</p>)}
-                </details>
-              </blockquote>
-              <footer class="vision-sign">— {l.name}, {l.role}, {co.legalName}</footer>
-            </article>
-          ))
-        }
-      </div>
     </div>
   </section>
 
@@ -565,28 +552,43 @@ const CERTIFICATES = [
     font-size: var(--fs-small);
   }
 
-  /* Leadership */
+  /* Leadership & Vision (unified) */
   .leaders {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
     gap: var(--space-5);
+    align-items: start;
   }
   .leader {
-    display: grid;
-    gap: var(--space-3);
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    box-shadow: 0 10px 28px -20px rgb(11 23 36 / 0.35);
+    scroll-margin-top: calc(var(--header-h) + 16px);
+    transition:
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.35s ease,
+      opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: calc(var(--stagger, 0) * 85ms);
+  }
+  .leader:hover {
+    transform: translateY(-6px);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    box-shadow: 0 24px 48px -24px rgb(10 95 194 / 0.28);
   }
   .leader-photo {
     position: relative;
     display: block;
-    aspect-ratio: 4 / 5;
-    border-radius: var(--radius-l);
+    aspect-ratio: 4 / 4.4;
     overflow: hidden;
     background: linear-gradient(160deg, #eef2f7, #dfe6ee);
-    box-shadow: 0 14px 34px -18px rgb(11 23 36 / 0.45);
   }
   .leader-photo :global(picture) {
     display: block;
@@ -597,10 +599,17 @@ const CERTIFICATES = [
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
   }
-  .leader-photo:hover :global(img) {
-    transform: scale(1.04);
+  .leader:hover .leader-photo :global(img) {
+    transform: scale(1.055);
+  }
+  .leader-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(11 23 36 / 0) 52%, rgb(11 23 36 / 0.58) 100%);
+    pointer-events: none;
+    transition: opacity 0.4s ease;
   }
   .leader-badge {
     position: absolute;
@@ -608,14 +617,33 @@ const CERTIFICATES = [
     top: 12px;
     padding: 5px 12px;
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     color: #fff;
     background: rgb(10 95 194 / 0.92);
+    backdrop-filter: blur(6px);
     box-shadow: 0 4px 12px rgb(10 95 194 / 0.35);
   }
-  .leader-body h3 {
+  .leader-area {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.92);
+    backdrop-filter: blur(6px);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+  }
+  .leader-body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-5);
+  }
+  .leader-meta h3 {
     font-size: 1.15rem;
     margin: 0;
   }
@@ -623,87 +651,85 @@ const CERTIFICATES = [
     margin: 2px 0 0;
     color: var(--ink-2);
     font-size: var(--fs-small);
+    font-weight: 500;
   }
-
-  /* Visions */
-  .visions {
-    display: grid;
-    gap: var(--space-5);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-    align-items: start;
-  }
-  .vision {
-    display: grid;
-    gap: var(--space-4);
-    align-content: start;
-    padding: var(--space-5);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-l);
-    background: var(--surface);
-    scroll-margin-top: calc(var(--header-h) + 16px);
-  }
-  .vision-who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .vision-who :global(.vision-avatar) {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex: none;
-  }
-  .vision-who div {
-    display: grid;
-    line-height: 1.3;
-  }
-  .vision-who span {
-    font-size: var(--fs-small);
-    color: var(--ink-3);
-  }
-  .vision-who .vision-area {
-    margin-left: auto;
-    align-self: start;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--accent-tint);
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-  .vision blockquote {
+  .leader-vision {
     margin: 0;
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
-  .vision-lead {
-    font-size: 1.12rem;
+  .leader-quote {
+    margin: 0;
+    font-size: 0.94rem;
     line-height: 1.55;
     color: var(--ink);
     border-left: 3px solid var(--accent);
-    padding-left: var(--space-4);
+    padding-left: var(--space-3);
   }
-  .vision details p {
+  .leader-more {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.32s ease;
+  }
+  .leader.is-open .leader-more {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .leader-more-inner {
+    overflow: hidden;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .leader-more-inner p {
+    margin: 4px 0 0;
+    font-size: 0.89rem;
+    line-height: 1.55;
     color: var(--ink-2);
-    margin-top: var(--space-3);
   }
-  .vision summary {
-    cursor: pointer;
-    width: fit-content;
-    font-weight: 600;
-    color: var(--accent);
-    font-size: var(--fs-small);
-  }
-  .vision-sign {
-    font-size: var(--fs-small);
+  .leader-sign {
+    margin-top: 4px;
+    font-size: 0.8rem;
     color: var(--ink-3);
     font-style: italic;
   }
-  @media (max-width: 520px) {
-    .vision-who .vision-area {
-      display: none;
+  .leader-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    padding: 6px 0 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: var(--fs-small);
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+  .leader-toggle:hover {
+    color: var(--ink);
+  }
+  .leader-toggle svg {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .leader.is-open .leader-toggle svg {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .leader,
+    .leader-photo :global(img),
+    .leader-more,
+    .leader-toggle svg {
+      transition: none !important;
+    }
+    .leader:hover {
+      transform: none;
+    }
+    .leader:hover .leader-photo :global(img) {
+      transform: none;
     }
   }
 
@@ -1304,3 +1330,16 @@ const CERTIFICATES = [
     }
   }
 </style>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-vision-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest<HTMLElement>('.leader');
+      if (!card) return;
+      const open = card.classList.toggle('is-open');
+      btn.setAttribute('aria-expanded', String(open));
+      const label = btn.querySelector('span');
+      if (label) label.textContent = open ? 'Show less' : 'Read full vision';
+    });
+  });
+</script>

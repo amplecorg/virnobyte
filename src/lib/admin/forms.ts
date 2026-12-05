@@ -1,14 +1,52 @@
 import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { UPLOAD_DIR, all, get, run, json } from '../db';
 import { slugify } from '../format';
 import type { FieldDef, FilterDef, ResourceDef } from './resources';
 
+const ALLOWED_DOC_EXTS = new Set(['.pdf', '.txt', '.md', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.webp']);
+const ALLOWED_VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v']);
+
+export const isVideoMedia = (src: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src);
+
+/** Saves an uploaded video file (MP4, WebM, MOV, M4V) and returns its public path. */
+export async function saveVideoUpload(file: File, hint = 'video'): Promise<string> {
+  const ext = extname(file.name).toLowerCase();
+  if (!ALLOWED_VIDEO_EXTS.has(ext) && !file.type.startsWith('video/')) {
+    throw new Error('Upload a video file (MP4, WebM, MOV or M4V).');
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    throw new Error('Videos must be smaller than 100 MB.');
+  }
+  const safeExt = ALLOWED_VIDEO_EXTS.has(ext) ? ext : '.mp4';
+  const buf = Buffer.from(await file.arrayBuffer());
+  const base = slugify(hint || file.name.replace(/\.\w+$/, '')).slice(0, 60) || 'video';
+  const name = `vid-${base}-${randomBytes(3).toString('hex')}${safeExt}`;
+  writeFileSync(join(UPLOAD_DIR, name), buf);
+  return `/uploads/${name}`;
+}
+
+/** Saves an uploaded document/file (PDF, TXT, MD, DOC/DOCX, or image) and returns its public path. */
+export async function saveDocumentUpload(file: File, hint = 'terms'): Promise<string> {
+  const ext = extname(file.name).toLowerCase();
+  if (!ALLOWED_DOC_EXTS.has(ext)) {
+    throw new Error('Upload a PDF, TXT, MD, DOC, DOCX, PNG, JPG or WebP file.');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('Documents must be smaller than 15 MB.');
+  }
+  const buf = Buffer.from(await file.arrayBuffer());
+  const base = slugify(hint || file.name.replace(/\.\w+$/, '')).slice(0, 60) || 'document';
+  const name = `doc-${base}-${randomBytes(3).toString('hex')}${ext}`;
+  writeFileSync(join(UPLOAD_DIR, name), buf);
+  return `/uploads/${name}`;
+}
+
 /** Converts an uploaded image to WebP (max 3840px wide) and returns its public path. */
 export async function saveUpload(file: File, hint = 'virnobyte'): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Upload an image file (JPG, PNG or WebP).');
-  if (file.size > 25 * 1024 * 1024) throw new Error('Images must be smaller than 25 MB.');
   const buf = Buffer.from(await file.arrayBuffer());
   const img = sharp(buf, { failOn: 'error' }).rotate().resize({ width: 3840, withoutEnlargement: true });
   const out = await img.webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
@@ -107,6 +145,28 @@ export async function parseForm(def: ResourceDef, form: FormData, id: number | n
         }
         break;
       }
+      case 'file': {
+        const up = form.get(`${f.name}__upload`);
+        if (up instanceof File && up.size > 0) {
+          try {
+            val = await saveDocumentUpload(up, String(form.get('slug') || form.get('title') || form.get('name') || 'terms'));
+          } catch (e: any) {
+            errors[f.name] = e.message;
+          }
+        }
+        break;
+      }
+      case 'video': {
+        const up = form.get(`${f.name}__upload`);
+        if (up instanceof File && up.size > 0) {
+          try {
+            val = await saveVideoUpload(up, String(form.get('slug') || form.get('title') || form.get('name') || 'video'));
+          } catch (e: any) {
+            errors[f.name] = e.message;
+          }
+        }
+        break;
+      }
       case 'images': {
         let list: string[] = [];
         try {
@@ -126,7 +186,8 @@ export async function parseForm(def: ResourceDef, form: FormData, id: number | n
         for (const up of uploads) {
           if (up instanceof File && up.size > 0) {
             try {
-              const url = await saveUpload(up, hint);
+              const isVid = up.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(up.name);
+              const url = isVid ? await saveVideoUpload(up, hint) : await saveUpload(up, hint);
               list.push(url);
             } catch (e: any) {
               errors[f.name] = e.message;
@@ -136,7 +197,7 @@ export async function parseForm(def: ResourceDef, form: FormData, id: number | n
 
         val = JSON.stringify(list);
         if (def.table === 'products') {
-          row.image = list[0] || '';
+          row.image = list.find((u) => !isVideoMedia(u)) || list[0] || '';
         }
         break;
       }
@@ -168,7 +229,7 @@ export function saveRow(def: ResourceDef, row: Record<string, any>, id: number |
   return Number(res.lastInsertRowid);
 }
 
-export const LIST_LIMIT = 500;
+export const LIST_LIMIT = 10000;
 
 /** Reads the active filter values for a resource from the URL (only declared filters are honoured). */
 export function readFilters(def: ResourceDef, sp: URLSearchParams) {

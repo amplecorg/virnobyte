@@ -1,17 +1,15 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
 import { ago } from '@/lib/inventory/format';
-import { addListing, catalogSearch, listings, removeListing, saveAvailability, saveSupplyPrices, sellerCounts } from '@/lib/inventory/seller';
+import { listings, removeListing, saveAvailability, saveSupplyPrices, sellerCounts } from '@/lib/inventory/seller';
 import { confirmSourceStock } from '@/lib/inventory/stock';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
 
-/** Seller Hub → Inventory: the vendor's listings with + / − stock, like a marketplace seller account. */
+/** Seller Hub → Inventory: the vendor's own separate inventory with + / − stock & price controls. */
 const vendor = vendorFromCookies(Astro.cookies);
 const sp = Astro.url.searchParams;
 const view = ['all', 'active', 'low', 'out'].includes(sp.get('view') ?? '') ? sp.get('view')! : 'all';
 const q = sp.get('q')?.trim() ?? '';
-const adding = sp.has('add');
-const addQ = sp.get('find')?.trim() ?? '';
 
 let flash = '';
 let error = '';
@@ -41,10 +39,6 @@ if (vendor && Astro.request.method === 'POST') {
         confirmSourceStock(vendor.id);
         flash = 'Thank you — your stock is confirmed as correct.';
         break;
-      case 'add':
-        addListing(vendor, Number(str('product_id')), str('sku'), Number(str('available')), str('price') === '' ? null : Number(str('price')));
-        flash = 'Product added to your inventory.';
-        break;
       case 'remove':
         removeListing(vendor, Number(str('product_id')));
         flash = 'Product removed from your inventory.';
@@ -60,8 +54,7 @@ const statusOf = (avail: number) => (avail === 0 ? 'out' : avail <= 2 ? 'low' : 
 const counts = { all: all.length, active: all.filter((l) => l.available > 2).length, low: all.filter((l) => statusOf(l.available) === 'low').length, out: all.filter((l) => l.available === 0).length };
 const rows = all
   .filter((l) => view === 'all' || statusOf(l.available) === view)
-  .filter((l) => !q || `${l.name} ${l.sku} ${l.category}`.toLowerCase().includes(q.toLowerCase()));
-const results = vendor && adding ? catalogSearch(vendor.id, addQ) : [];
+  .filter((l) => !q || `${l.product_id} ${l.name} ${l.sku} ${l.category}`.toLowerCase().includes(q.toLowerCase()));
 const orderCounts = vendor ? sellerCounts(vendor.id) : null;
 const lastConfirmed = vendor ? all.reduce<string | null>((m, l) => (!m || l.updated_at > m ? l.updated_at : m), null) : null;
 const VIEWS: [string, string][] = [
@@ -86,51 +79,12 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
           <button class="btn btn--sm btn--ghost" type="submit">All stock is correct</button>
         </form>
       )}
-      <a class="btn btn--sm sh-primary" href={adding ? '/vendor/inventory' : '/vendor/inventory?add=1'}>{adding ? 'Close' : '+ Add a product'}</a>
+      <a class="btn btn--sm sh-primary" href="/vendor/products/new">+ Add a product</a>
     </div>
   </div>
 
   {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
   {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
-
-  {
-    adding && (
-      <section class="sh-card">
-        <div class="sh-card-head">
-          <h2>Add a product from the Virnobyte catalogue</h2>
-        </div>
-        <form method="get" class="sh-tools">
-          <input type="hidden" name="add" value="1" />
-          <input type="search" name="find" value={addQ} placeholder="Search products, e.g. ThinkPad, SSD, CCTV" aria-label="Search the catalogue" autofocus />
-          <button class="btn btn--sm btn--ghost" type="submit">Search</button>
-        </form>
-        {results.length ? (
-          <div class="sh-results">
-            {results.map((p) => (
-              <div class="sh-result">
-                {p.image ? <img class="sh-thumb" style="width:56px;height:56px" src={p.image} alt="" loading="lazy" /> : <span class="sh-thumb empty" style="width:56px;height:56px">—</span>}
-                <div>
-                  <div class="sh-item-name">{p.name}</div>
-                  <div class="sh-meta">{p.category}</div>
-                </div>
-                <form method="post">
-                  <input type="hidden" name="_action" value="add" />
-                  <input type="hidden" name="product_id" value={p.id} />
-                  <input name="sku" placeholder="Your SKU (optional)" style="width:150px" aria-label="Your SKU" />
-                  <input name="available" type="number" min="0" step="1" value="1" style="width:80px" aria-label="Units available" />
-                  <input name="price" type="number" min="0" step="1" placeholder="Your price ₹" style="width:120px" aria-label="Your price per unit" />
-                  <button class="btn btn--sm" type="submit">Add</button>
-                </form>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p class="muted">{addQ ? 'No matching products you are not already selling.' : 'You already list every product in the catalogue.'}</p>
-        )}
-        <p class="small" style="margin-top:12px">Can't find your product? <a href="/vendor/products/new"><b>Create a new listing →</b></a></p>
-      </section>
-    )
-  }
 
   <nav class="sh-tabs" aria-label="Filter">
     {VIEWS.map(([k, label]) => (
@@ -168,7 +122,7 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
                 <td class="sh-c-img">{l.image ? <img class="sh-thumb" src={l.image} alt="" loading="lazy" /> : <span class="sh-thumb empty">—</span>}</td>
                 <td>
                   <div class="sh-item-name">{l.name}</div>
-                  <div class="sh-meta">{l.category} · updated {ago(l.updated_at)}</div>
+                  <div class="sh-meta">ID #{l.product_id} · {l.category} · updated {ago(l.updated_at)}</div>
                 </td>
                 <td><span class:list={['sh-status', statusOf(l.available)]}>{STATUS_TEXT[statusOf(l.available)]}</span></td>
                 <td><input class="sh-sku" name={`sku_${l.product_id}`} value={l.sku} data-orig={l.sku} placeholder="—" aria-label={`Your SKU for ${l.name}`} /></td>
@@ -182,7 +136,13 @@ const STATUS_TEXT: Record<string, string> = { active: 'In stock', low: 'Low stoc
                   <button type="button" class="sh-linkbtn" style="display:block;font-size:12px;padding-top:6px" data-zero>Mark out of stock</button>
                 </td>
                 <td class="num">{l.reserved || '—'}</td>
-                <td>
+                <td style="white-space:nowrap">
+                  {l.isOwnProduct && (
+                    <>
+                      <a class="small" href={`/vendor/products/new?edit=${l.product_id}`}>Edit</a>
+                      <span class="muted"> · </span>
+                    </>
+                  )}
                   <button class="sh-linkbtn" style="color:#b91c1c;font-size:13px" type="submit" form={`rm-${l.product_id}`}>Remove</button>
                 </td>
               </tr>

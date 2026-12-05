@@ -83,6 +83,10 @@ const freeAt = (productId: number) => new Map(stockBySource(productId).filter((s
         <h1>All shipments</h1>
         <p>Every item and who is shipping it. Vendors update these from their Seller Hub; you can also do it on each order’s page.</p>
       </div>
+      <div class="btn-row">
+        <a class="btn btn--ghost" href={`/api/admin/export/vendor-orders?status=${encodeURIComponent(status)}${sourceFilter ? `&source=${sourceFilter}` : ''}${orderQ ? `&order=${encodeURIComponent(orderQ)}` : ''}`} download>Download Excel (this view)</a>
+        <a class="btn" href={`/api/admin/export/vendor-orders?status=ALL${sourceFilter ? `&source=${sourceFilter}` : ''}`} download>Download all orders (Excel)</a>
+      </div>
     </div>
     <InventoryNav active="fulfilment" />
 

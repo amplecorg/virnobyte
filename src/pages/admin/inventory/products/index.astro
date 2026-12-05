@@ -33,14 +33,22 @@ if (view === 'untracked') where.push('COALESCE(ip.tracked, 0) = 0');
 if (view === 'out') where.push('ip.tracked = 1 AND ip.available = 0');
 if (view === 'low') where.push('ip.tracked = 1 AND ip.available <= ip.low_level');
 if (q) {
-  where.push('(p.name LIKE ? OR p.slug LIKE ? OR p.category LIKE ?)');
-  params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  const numId = Number(q.replace(/^#/, ''));
+  if (Number.isInteger(numId) && numId > 0) {
+    where.push('(p.id = ? OR p.name LIKE ? OR p.slug LIKE ? OR p.category LIKE ?)');
+    params.push(numId, `%${q}%`, `%${q}%`, `%${q}%`);
+  } else {
+    where.push('(p.name LIKE ? OR p.slug LIKE ? OR p.category LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
 }
 const rows = all<any>(
-  `SELECT p.id, p.name, p.slug, p.category, p.published, p.in_stock, ip.tracked, ip.available, ip.low_level,
+  `SELECT p.id, p.name, p.slug, p.category, p.published, p.in_stock, p.vendor_source_id, vs.name AS vendor_name, ip.tracked, ip.available, ip.low_level,
      (SELECT group_concat(s.name || ': ' || st.qty, ' · ') FROM inv_stock st JOIN inv_sources s ON s.id = st.source_id WHERE st.product_id = p.id) AS breakdown,
      (SELECT COUNT(*) FROM inv_allocations a WHERE a.product_id = p.id AND a.status IN ('HELD','ASSIGNED','ACCEPTED')) AS open_lines
-   FROM products p LEFT JOIN inv_products ip ON ip.product_id = p.id
+   FROM products p
+   LEFT JOIN inv_products ip ON ip.product_id = p.id
+   LEFT JOIN inv_sources vs ON vs.id = p.vendor_source_id
    ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
    ORDER BY COALESCE(ip.tracked, 0) DESC, p.sort, p.id LIMIT 500`,
   ...params,
@@ -74,7 +82,7 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
       </nav>
       <form method="get" style="margin-left:auto;display:flex;gap:8px">
         <input type="hidden" name="view" value={view} />
-        <input type="search" name="q" value={q} placeholder="Search products" aria-label="Search products" />
+        <input type="search" name="q" value={q} placeholder="Search by Product ID (#12) or name" aria-label="Search products" />
       </form>
     </div>
 
@@ -84,6 +92,7 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
           <table class="tbl">
             <thead>
               <tr>
+                <th scope="col">Product ID</th>
                 <th scope="col">Product</th>
                 <th scope="col">Stock control</th>
                 <th scope="col" class="num">Available now</th>
@@ -96,8 +105,10 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
             <tbody>
               {rows.map((r) => (
                 <tr>
+                  <td><code>#{r.id}</code></td>
                   <td>
                     <a class="row-link" href={`/admin/inventory/products/${r.id}`}>{r.name}</a>
+                    {r.vendor_name && <div class="small muted">Vendor: {r.vendor_name}</div>}
                     <div class="small muted">{r.category}{!r.published && ' · hidden'}</div>
                   </td>
                   <td>{r.tracked ? <span class="pill info">Automatic</span> : <span class="pill">Manual</span>}</td>

@@ -34,6 +34,9 @@ const NAV = [
   </head>
   <body class="admin seller">
     <header class="sh-top">
+      <button type="button" class="sh-back" data-sh-back data-fallback={vendorName && active !== 'home' ? '/vendor' : '/'} aria-label="Go back">
+        ← Back
+      </button>
       <a class="sh-brand" href="/vendor">
         <img src="/virnobyte-logo-white.png" alt="" width="34" height="27" />
         <span>Virnobyte <b>Seller Hub</b></span>
@@ -78,6 +81,16 @@ const NAV = [
       }
     </main>
     <script>
+      document.querySelectorAll<HTMLButtonElement>('[data-sh-back]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          const fallback = btn.dataset.fallback || '/';
+          if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
+            window.history.back();
+          } else {
+            window.location.href = fallback;
+          }
+        }),
+      );
       document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
         f.addEventListener('submit', (e) => {
           if (!confirm(f.dataset.confirm!)) e.preventDefault();

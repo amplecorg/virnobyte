@@ -8,9 +8,12 @@ import BookingForm from '@/components/BookingForm.astro';
 import ServiceGrid from '@/components/ServiceGrid.astro';
 import ThreeShowcase from '@/components/ThreeShowcase.astro';
 import { service, services, posts } from '@/lib/data';
+import { UPLOAD_DIR } from '@/lib/db';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { breadcrumbs, faqPage, serviceNode } from '@/lib/schema';
 import { markdown } from '@/lib/format';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 
 const svc = service(Astro.params.slug!);
 if (!svc) return Astro.rewrite('/404');
@@ -31,6 +34,21 @@ const PROCESS = [
   ['Repair or install', 'Done at our Chikhali workshop or on-site, with tested parts.'],
   ['Hand-over and support', 'We explain what was done and any warranty that applies.'],
 ];
+
+const termsFile = (svc.terms_file || '').trim();
+const termsExt = termsFile.split('.').pop()?.toLowerCase() ?? '';
+const isTermsPdf = termsExt === 'pdf';
+const isTermsImage = ['png', 'jpg', 'jpeg', 'webp'].includes(termsExt);
+const isTermsTextFile = ['txt', 'md'].includes(termsExt);
+let uploadedTermsBody = '';
+if (isTermsTextFile && termsFile.startsWith('/uploads/')) {
+  const root = resolve(UPLOAD_DIR);
+  const abs = resolve(join(root, termsFile.slice('/uploads/'.length)));
+  if (abs.startsWith(root + sep) && existsSync(abs)) {
+    uploadedTermsBody = readFileSync(abs, 'utf8');
+  }
+}
+const hasTerms = Boolean(termsFile || (svc.terms_text || '').trim());
 ---
 
 <Base
@@ -121,6 +139,58 @@ const PROCESS = [
             </div>
           )
         }
+
+        {
+          hasTerms && (
+            <section class="terms-box card" id="terms-conditions" data-reveal>
+              <div class="terms-head">
+                <h2 class="h-sm"><Icon name="shield" /> {svc.name} — Terms &amp; Conditions</h2>
+                {termsFile && (
+                  <div class="terms-actions">
+                    <a class="btn btn--ghost btn--sm" href={termsFile} target="_blank" rel="noopener">
+                      <Icon name="external" /> Open
+                    </a>
+                    <a class="btn btn--sm" href={termsFile} download>
+                      Download
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {svc.terms_text && <div class="prose" set:html={markdown(svc.terms_text)} />}
+
+              {uploadedTermsBody && (
+                isTermsTextFile && termsExt === 'md'
+                  ? <div class="prose" set:html={markdown(uploadedTermsBody)} />
+                  : <pre class="terms-pre">{uploadedTermsBody}</pre>
+              )}
+
+              {termsFile && isTermsPdf && (
+                <iframe
+                  class="terms-pdf"
+                  src={termsFile}
+                  title={`${svc.name} Terms and Conditions`}
+                  loading="lazy"
+                />
+              )}
+
+              {termsFile && isTermsImage && (
+                <img
+                  class="terms-img"
+                  src={termsFile}
+                  alt={`${svc.name} Terms and Conditions`}
+                  loading="lazy"
+                />
+              )}
+
+              {termsFile && !isTermsPdf && !isTermsImage && !uploadedTermsBody && (
+                <p class="small muted">
+                  Download the Terms &amp; Conditions document ({termsFile.split('/').pop()}) using the button above.
+                </p>
+              )}
+            </section>
+          )
+        }
       </article>
 
       <aside class="side" aria-label="Contact and booking">
@@ -128,6 +198,11 @@ const PROCESS = [
           <h2 class="h-sm" id="book">Book {svc.name.toLowerCase()}</h2>
           <p class="small muted">Three short steps. We call back to confirm.</p>
           <BookingForm preset={svc.name} />
+          {hasTerms && (
+            <p class="small terms-anchor">
+              <a href="#terms-conditions">Read {svc.name} Terms &amp; Conditions →</a>
+            </p>
+          )}
           <hr />
           <address class="small">
             <strong>{c.name}</strong><br />
@@ -283,6 +358,61 @@ const PROCESS = [
     padding-left: 1.1em;
     display: grid;
     gap: var(--space-2);
+  }
+  .terms-box {
+    display: grid;
+    gap: var(--space-4);
+    scroll-margin-top: calc(var(--header-h) + 20px);
+  }
+  .terms-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+  }
+  .terms-head .h-sm {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .terms-actions {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+  .btn--sm {
+    padding: 8px 14px;
+    font-size: 0.875rem;
+  }
+  .terms-pdf {
+    width: 100%;
+    height: 540px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    background: #fff;
+  }
+  .terms-img {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--line);
+  }
+  .terms-pre {
+    margin: 0;
+    padding: var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: inherit;
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+  .terms-anchor {
+    margin: 0;
   }
   @media (min-width: 1100px) {
     .layout {

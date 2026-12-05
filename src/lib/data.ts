@@ -1,5 +1,6 @@
 import { all, get, json, run, tx } from './db';
 import { getSettings } from './settings';
+import { PAGES } from './content/pages';
 
 export interface Service {
   id: number;
@@ -18,6 +19,8 @@ export interface Service {
   image: string;
   group_name: string;
   footer: number;
+  terms_file: string;
+  terms_text: string;
 }
 
 const hydrateService = (r: any): Service => ({
@@ -181,8 +184,11 @@ const hydratePost = (r: any): Post => ({
   author: r.author || 'Virnobyte Team',
   related: json(r.related, []),
 });
-export const posts = (limit = 100) =>
-  all("SELECT * FROM posts WHERE published = 1 AND published_at <= date('now') ORDER BY published_at DESC, id DESC LIMIT ?", limit).map(hydratePost);
+export const posts = (limit?: number) =>
+  (limit != null
+    ? all("SELECT * FROM posts WHERE published = 1 AND published_at <= date('now') ORDER BY published_at DESC, id DESC LIMIT ?", limit)
+    : all("SELECT * FROM posts WHERE published = 1 AND published_at <= date('now') ORDER BY published_at DESC, id DESC")
+  ).map(hydratePost);
 export const post = (slug: string, includeUnpublished = false) => {
   const sql = includeUnpublished
     ? "SELECT * FROM posts WHERE slug = ?"
@@ -220,6 +226,9 @@ export interface Product {
   in_stock: number;
   published: number;
   sort: number;
+  vendor_source_id?: number | null;
+  vendor_name?: string;
+  video?: string;
 }
 
 export const hydrateProduct = (r: any): Product => {
@@ -248,10 +257,30 @@ export const hydrateProduct = (r: any): Product => {
 };
 
 export const products = () =>
-  all('SELECT * FROM products WHERE published = 1 ORDER BY sort, id').map(hydrateProduct);
+  all(
+    `SELECT p.*,
+            CASE WHEN p.vendor_source_id IS NOT NULL
+              THEN COALESCE(NULLIF(TRIM(s.alias), ''), 'VND-' || printf('%03d', s.id))
+              ELSE ''
+            END AS vendor_name
+     FROM products p
+     LEFT JOIN inv_sources s ON s.id = p.vendor_source_id
+     WHERE p.published = 1
+     ORDER BY p.sort, p.id`,
+  ).map(hydrateProduct);
 
 export const product = (slug: string) => {
-  const r = get('SELECT * FROM products WHERE slug = ? AND published = 1', slug);
+  const r = get(
+    `SELECT p.*,
+            CASE WHEN p.vendor_source_id IS NOT NULL
+              THEN COALESCE(NULLIF(TRIM(s.alias), ''), 'VND-' || printf('%03d', s.id))
+              ELSE ''
+            END AS vendor_name
+     FROM products p
+     LEFT JOIN inv_sources s ON s.id = p.vendor_source_id
+     WHERE p.slug = ? AND p.published = 1`,
+    slug,
+  );
   return r ? hydrateProduct(r) : undefined;
 };
 
@@ -285,8 +314,12 @@ export const job = (slug: string) => {
   return r ? hydrateJob(r) : undefined;
 };
 
-export const page = (slug: string) =>
-  get<{ title: string; description: string; body: string; updated_at: string }>('SELECT * FROM pages WHERE slug = ?', slug);
+export const page = (slug: string) => {
+  const row = get<{ title: string; description: string; body: string; updated_at: string }>('SELECT * FROM pages WHERE slug = ?', slug);
+  if (row) return row;
+  const seed = PAGES.find((p) => p.slug === slug);
+  return seed ? { title: seed.title, description: seed.description, body: seed.body, updated_at: '2026-12-05' } : undefined;
+};
 
 export function saveEnquiry(e: {
   kind: string; name: string; phone: string; email?: string; topic?: string; message?: string; area?: string; preferred?: string;

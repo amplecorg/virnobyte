@@ -35,6 +35,12 @@ const total = rows.reduce((a, r) => a + r.total, 0);
         <h1>Vendor invoices</h1>
         <p>Every delivered vendor order creates a supply invoice at the vendor's price. Invoices are permanent; mark them paid when you settle.</p>
       </div>
+      {!id && (
+        <div class="btn-row">
+          <a class="btn btn--ghost" href={`/api/admin/export/vendor-invoices?status=${encodeURIComponent(status)}${source ? `&source=${source}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`} download>Download Excel (this view)</a>
+          <a class="btn" href={`/api/admin/export/vendor-invoices?status=ALL${source ? `&source=${source}` : ''}`} download>Download all invoices (Excel)</a>
+        </div>
+      )}
     </div>
     <InventoryNav active="invoices" />
     {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}

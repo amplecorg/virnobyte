@@ -173,6 +173,59 @@ if (f.type === 'image' || f.type === 'images') {
     )
   }
   {
+    f.type === 'file' && (
+      <div class="doc-field" data-doc-field>
+        <input type="hidden" name={f.name} id={id} value={value} data-doc-value />
+        {value && (
+          <div class="doc-current" data-doc-current>
+            <span class="doc-name">
+              Current file: <a href={value} target="_blank" rel="noopener">{value.split('/').pop()}</a>
+            </span>
+            <button type="button" class="action-btn action-del" data-doc-remove title="Remove uploaded file">
+              Remove
+            </button>
+          </div>
+        )}
+        <label class="small">
+          {value ? 'Upload a replacement file' : 'Upload file'} (PDF, TXT, MD, DOC/DOCX, or image, max 15 MB):
+          <input
+            type="file"
+            name={`${f.name}__upload`}
+            accept=".pdf,.txt,.md,.doc,.docx,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,text/markdown,image/*"
+          />
+        </label>
+      </div>
+    )
+  }
+  {
+    f.type === 'video' && (
+      <div class="doc-field" data-doc-field>
+        <input type="hidden" name={f.name} id={id} value={value} data-doc-value />
+        {value && (
+          <div data-doc-current style="display:grid;gap:8px;">
+            <video src={value} controls preload="metadata" style="width:100%;max-height:260px;border-radius:8px;background:#000;" />
+            <div class="doc-current">
+              <span class="doc-name">
+                Current video: <a href={value} target="_blank" rel="noopener">{value.split('/').pop()}</a>
+              </span>
+              <button type="button" class="action-btn action-del" data-doc-remove title="Remove uploaded video">
+                Remove
+              </button>
+            </div>
+          </div>
+        )}
+        <label class="small">
+          {value ? 'Upload a replacement video' : 'Upload product video'} (MP4, WebM, MOV, max 100 MB):
+          <input
+            type="file"
+            name={`${f.name}__upload`}
+            accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
+          />
+        </label>
+      </div>
+    )
+  }
+  {
     f.type === 'images' && (
       <div class="multi-img-field" data-multi-img data-thumbs={JSON.stringify(thumbs)}>
         <input type="hidden" name={f.name} id={id} value={value || '[]'} class="images-json-input" />
@@ -180,17 +233,25 @@ if (f.type === 'image' || f.type === 'images') {
         {/* Current Photos Gallery */}
         <div class="current-gallery-wrap">
           <div class="gallery-header">
-            <strong>Current photos (<span data-current-count>{currentImages.length}</span>)</strong>
-            <span class="small muted">First photo is used as main product cover (drag to reorder)</span>
+            <strong>Current media (<span data-current-count>{currentImages.length}</span>)</strong>
+            <span class="small muted">Drag photos &amp; videos to change sequence. First photo is the cover.</span>
           </div>
           <div class="current-gallery" data-gallery>
             {currentImages.map((src, idx) => {
+              const isVid = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src);
               const thumbUrl = src.startsWith('/uploads/') ? src : thumbs[src] || src;
               return (
                 <div class="gallery-item" data-src={src} data-index={idx} draggable="true">
                   <div class="img-wrap">
-                    <img src={thumbUrl} alt="" loading="lazy" />
-                    {idx === 0 && <span class="cover-badge">★ Cover</span>}
+                    {isVid ? (
+                      <>
+                        <video src={thumbUrl} muted preload="metadata" playsinline style="width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000;" />
+                        <span class="video-badge">▶ Video</span>
+                      </>
+                    ) : (
+                      <img src={thumbUrl} alt="" loading="lazy" />
+                    )}
+                    {idx === 0 && !isVid && <span class="cover-badge">★ Cover</span>}
                   </div>
                   <div class="item-bar">
                     {idx > 0 ? (
@@ -232,7 +293,7 @@ if (f.type === 'image' || f.type === 'images') {
             id={`${id}-upload`}
             class="multi-file-input"
             multiple
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
           />
           <div class="drop-zone-content">
             <svg class="drop-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -241,8 +302,8 @@ if (f.type === 'image' || f.type === 'images') {
               <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
             <div class="drop-texts">
-              <strong class="drop-main-text">Drag & drop product photos here</strong>
-              <span class="drop-sub-text">or <button type="button" class="browse-link" data-trigger-browse>browse from device</button> (select multiple files, JPG/PNG/WebP)</span>
+              <strong class="drop-main-text">Drag &amp; drop product photos or videos here</strong>
+              <span class="drop-sub-text">or <button type="button" class="browse-link" data-trigger-browse>browse from device</button> (multiple JPG/PNG/WebP images &amp; MP4/WebM/MOV videos)</span>
             </div>
           </div>
         </div>
@@ -269,6 +330,29 @@ if (f.type === 'image' || f.type === 'images') {
 </div>
 
 <style>
+  .doc-field {
+    display: grid;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .doc-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .doc-name {
+    font-size: 0.9rem;
+    word-break: break-all;
+  }
   .multi-img-field {
     display: grid;
     gap: 14px;
@@ -335,6 +419,17 @@ if (f.type === 'image' || f.type === 'images') {
     padding: 2px 7px;
     border-radius: 999px;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  }
+  .video-badge {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    background: rgb(11 23 36 / 0.85);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
   }
   .item-bar {
     display: flex;
@@ -718,11 +813,14 @@ if (f.type === 'image' || f.type === 'images') {
       });
     };
 
-    // Add image item to gallery
+    // Add image or video item to gallery
+    const isVideoSrc = (src: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src);
+
     const addImageToGallery = (src: string) => {
       const current = getStoredList();
       if (current.includes(src)) return; // Avoid duplicate
 
+      const isVid = isVideoSrc(src);
       const thumbUrl = src.startsWith('/uploads/') ? src : thumbs[src] || src;
       const idx = current.length;
 
@@ -734,12 +832,14 @@ if (f.type === 'image' || f.type === 'images') {
 
       div.innerHTML = `
         <div class="img-wrap">
-          <img src="${thumbUrl}" alt="" loading="lazy" />
-          ${idx === 0 ? '<span class="cover-badge">★ Cover</span>' : ''}
+          ${isVid
+            ? `<video src="${thumbUrl}" muted preload="metadata" playsinline style="width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000;"></video><span class="video-badge">▶ Video</span>`
+            : `<img src="${thumbUrl}" alt="" loading="lazy" />`}
+          ${idx === 0 && !isVid ? '<span class="cover-badge">★ Cover</span>' : ''}
         </div>
         <div class="item-bar">
-          ${idx > 0 ? '<button type="button" class="action-btn action-cover" title="Make this cover photo">Set Cover</button>' : '<span class="cover-label">Primary</span>'}
-          <button type="button" class="action-btn action-del" title="Remove photo" aria-label="Remove photo">✕</button>
+          ${idx > 0 ? '<button type="button" class="action-btn action-cover" title="Make this first">Set First</button>' : '<span class="cover-label">Primary</span>'}
+          <button type="button" class="action-btn action-del" title="Remove item" aria-label="Remove item">✕</button>
         </div>
       `;
 
@@ -772,20 +872,22 @@ if (f.type === 'image' || f.type === 'images') {
       });
     });
 
-    // Instant Upload Handler
+    // Instant Upload Handler (images + videos)
     const uploadFiles = async (files: File[]) => {
       if (!files.length) return;
       const validFiles = files.filter(
-        (f) => f.type.startsWith('image/') && f.size <= 25 * 1024 * 1024
+        (f) =>
+          (f.type.startsWith('image/') && f.size <= 25 * 1024 * 1024) ||
+          ((f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name)) && f.size <= 100 * 1024 * 1024)
       );
       if (!validFiles.length) {
-        alert('Please choose valid image files (JPG, PNG, WebP) under 25 MB.');
+        alert('Please choose valid image files (JPG, PNG, WebP under 25 MB) or video files (MP4, WebM, MOV under 100 MB).');
         return;
       }
 
       if (uploadProgress) uploadProgress.style.display = 'flex';
       if (progressFill) progressFill.style.width = '25%';
-      if (progressText) progressText.textContent = `Uploading ${validFiles.length} photo(s)...`;
+      if (progressText) progressText.textContent = `Uploading ${validFiles.length} file(s)...`;
       if (progressPercent) progressPercent.textContent = '25%';
 
       try {
@@ -930,6 +1032,17 @@ if (f.type === 'image' || f.type === 'images') {
         textarea.focus();
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
       });
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-doc-field]').forEach((wrap) => {
+    const hidden = wrap.querySelector<HTMLInputElement>('[data-doc-value]');
+    const current = wrap.querySelector<HTMLElement>('[data-doc-current]');
+    const removeBtn = wrap.querySelector<HTMLButtonElement>('[data-doc-remove]');
+    if (!hidden || !current || !removeBtn) return;
+    removeBtn.addEventListener('click', () => {
+      hidden.value = '';
+      current.remove();
     });
   });
 </script>

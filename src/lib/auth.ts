@@ -1,8 +1,9 @@
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, randomInt, createHash } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { get, run } from './db';
 import { hashPassword, verifyPassword } from './password';
-import { isMailConfigured, isProduction, sendPasswordResetEmail } from './mail';
+import { isMailConfigured, isProduction, sendAuthOtpEmail, sendPasswordResetEmail } from './mail';
+import { isSmsConfigured, sendOtpSms } from './sms';
 
 export const SESSION_COOKIE = 'vb_session';
 const SESSION_DAYS = 14;
@@ -57,12 +58,21 @@ export function authenticate(email: string, password: string): User | null {
 }
 
 export function registerCustomer(input: { name: string; email: string; phone: string; password: string }) {
+  return registerCustomerWithHash({
+    name: input.name,
+    email: input.email,
+    phone: input.phone,
+    passwordHash: hashPassword(input.password),
+  });
+}
+
+export function registerCustomerWithHash(input: { name: string; email: string; phone: string; passwordHash: string }) {
   const res = run(
     "INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'customer')",
     input.name.trim(),
     input.email.trim(),
     input.phone.trim(),
-    hashPassword(input.password),
+    input.passwordHash,
   );
   return Number(res.lastInsertRowid);
 }
@@ -88,13 +98,13 @@ export function rateLimit(key: string, max: number, windowMs: number): boolean {
 export async function createPasswordReset(
   email: string,
   origin: string,
-): Promise<{ success: boolean; devUrl?: string; error?: string }> {
+): Promise<{ success: boolean; devUrl?: string; devCode?: string; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { success: false, error: 'Email is required.' };
 
   // Checked before looking the account up, so the answer is the same whether or not the email exists.
-  if (isProduction() && !isMailConfigured()) {
-    console.error('[Auth] Password reset requested but outgoing email is not set up (Admin → Settings → Email).');
+  if (isProduction() && !isMailConfigured() && !isSmsConfigured()) {
+    console.error('[Auth] Password reset requested but outgoing email/SMS is not set up.');
     return { success: false, error: 'We cannot send emails right now. Please call or WhatsApp us and we will reset your password.' };
   }
 
@@ -124,34 +134,57 @@ export async function createPasswordReset(
   const cleanOrigin = origin.replace(/\/+$/, '');
   const resetUrl = `${cleanOrigin}/account/reset-password?token=${rawToken}`;
 
-  // On the live site the link is only ever emailed, never shown on screen (see devUrl below):
-  // showing it would let anyone reset any account just by typing its email address.
+  const otpCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const otpHash = hashAuthOtp('reset', cleanEmail, otpCode);
+  run(
+    `INSERT INTO auth_otps (purpose, email, phone, code_hash, payload_json, expires_at, attempts, sends, last_sent_at, verified_at)
+     VALUES ('reset', ?, ?, ?, ?, datetime('now', '+10 minutes'), 0, 1, datetime('now'), NULL)
+     ON CONFLICT(purpose, email) DO UPDATE SET phone = excluded.phone, code_hash = excluded.code_hash,
+       payload_json = excluded.payload_json, expires_at = excluded.expires_at, attempts = 0,
+       sends = sends + 1, last_sent_at = datetime('now'), verified_at = NULL`,
+    cleanEmail,
+    user.phone || '',
+    otpHash,
+    JSON.stringify({ userId: user.id, name: user.name }),
+  );
+
+  // On the live site the link & OTP are only ever sent via email/SMS, never shown on screen (see devUrl/devCode below):
+  // showing them would let anyone reset any account just by typing its email address.
   const mailRes = await sendPasswordResetEmail({
     to: user.email,
     name: user.name,
     resetUrl,
+    otpCode,
   });
+  const smsSent = user.phone ? await sendOtpSms(user.phone, otpCode) : false;
+  const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
+
+  if (isProduction() && !delivered) {
+    return { success: false, error: 'We could not send the reset email or OTP. Please try again in a few minutes or contact us.' };
+  }
 
   return {
-    success: mailRes.success,
+    success: mailRes.success || smsSent,
     devUrl: mailRes.devMode && !isProduction() ? resetUrl : undefined,
-    error: mailRes.success ? undefined : 'We could not send the email. Please try again in a few minutes or contact us.',
+    devCode: mailRes.devMode && !smsSent && !isProduction() ? otpCode : undefined,
+    error: mailRes.success || smsSent ? undefined : 'We could not send the email. Please try again in a few minutes or contact us.',
   };
 }
 
 /**
- * The public address to put in emailed links. Uses the address the request came in on when
- * testing on this computer, and PUBLIC_SITE_URL (or the proxy's forwarded host) on the live site,
- * so links never point at an internal address like http://localhost:3000.
+ * The public address to put in emailed links. Uses PUBLIC_SITE_URL or the proxy's forwarded host
+ * on the live site so links never point at an internal address like http://localhost:4321.
  */
 export function siteOrigin(ctx: { url: URL; request: Request }): string {
-  const host = ctx.url.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') return ctx.url.origin;
   const site = String(process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//.test(site)) return site;
-  const fwdHost = ctx.request.headers.get('x-forwarded-host') || ctx.request.headers.get('host') || ctx.url.host;
-  const proto = ctx.request.headers.get('x-forwarded-proto') || ctx.url.protocol.replace(':', '');
-  return `${proto}://${fwdHost}`;
+  const fwdHost = (ctx.request.headers.get('x-forwarded-host') || ctx.request.headers.get('host') || ctx.url.host).trim();
+  const hostName = fwdHost.split(':')[0].toLowerCase();
+  const proto = (ctx.request.headers.get('x-forwarded-proto') || ctx.url.protocol.replace(':', '') || 'https').split(',')[0].trim();
+  if (hostName && hostName !== 'localhost' && hostName !== '127.0.0.1') {
+    return `${proto}://${fwdHost}`;
+  }
+  return ctx.url.origin;
 }
 
 export function validateResetToken(rawToken: string): { valid: boolean; userId?: number; error?: string } {
@@ -203,4 +236,180 @@ export function resetPasswordWithToken(
   run("UPDATE password_resets SET used_at = datetime('now') WHERE token_hash = ?", tokenHash);
 
   return { success: true };
+}
+
+const AUTH_OTP_MINUTES = 10;
+const AUTH_OTP_MAX_ATTEMPTS = 5;
+const AUTH_OTP_MAX_SENDS = 5;
+const AUTH_OTP_RESEND_SECONDS = 60;
+
+function hashAuthOtp(purpose: 'register' | 'login' | 'reset', email: string, code: string): string {
+  return createHash('sha256').update(`${purpose}:${email.trim().toLowerCase()}:${code.trim()}`).digest('hex');
+}
+
+export function maskEmail(email: string): string {
+  const [u, dom] = email.trim().split('@');
+  if (!dom) return email;
+  return `${u.slice(0, 2)}${'*'.repeat(Math.max(1, u.length - 2))}@${dom}`;
+}
+
+export interface AuthOtpSendResult {
+  ok: boolean;
+  error?: string;
+  sentTo?: string;
+  devCode?: string;
+}
+
+export async function sendAuthOtp(input: {
+  purpose: 'register' | 'login';
+  email: string;
+  name?: string;
+  phone?: string;
+  payload?: Record<string, unknown>;
+  resend?: boolean;
+}): Promise<AuthOtpSendResult> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail) return { ok: false, error: 'Email is required.' };
+
+  if (isProduction() && !isMailConfigured() && !isSmsConfigured()) {
+    return { ok: false, error: 'Verification OTP cannot be sent right now because email/SMS is not configured.' };
+  }
+
+  const existing = get<{
+    phone: string;
+    payload_json: string;
+    sends: number;
+    last_sent_at: string;
+  }>(
+    'SELECT phone, payload_json, sends, last_sent_at FROM auth_otps WHERE purpose = ? AND email = ?',
+    input.purpose,
+    cleanEmail,
+  );
+
+  if (input.resend) {
+    if (!existing) return { ok: false, error: 'No pending verification found. Please start again.' };
+    const since = (Date.now() - +new Date(existing.last_sent_at.replace(' ', 'T') + 'Z')) / 1000;
+    if (since < AUTH_OTP_RESEND_SECONDS) {
+      return { ok: false, error: `Please wait ${Math.ceil(AUTH_OTP_RESEND_SECONDS - since)} seconds before requesting a new code.` };
+    }
+    if (existing.sends >= AUTH_OTP_MAX_SENDS) {
+      return { ok: false, error: 'Too many OTP requests. Please start again in a few minutes.' };
+    }
+  }
+
+  let payloadObj: Record<string, unknown> = input.payload || {};
+  if (input.resend && !input.payload && existing?.payload_json) {
+    try {
+      payloadObj = JSON.parse(existing.payload_json);
+    } catch {}
+  }
+
+  const phone = (input.phone ?? existing?.phone ?? '').trim();
+  const displayName = (input.name ?? (typeof payloadObj.name === 'string' ? payloadObj.name : '')).trim();
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const codeHash = hashAuthOtp(input.purpose, cleanEmail, code);
+
+  run(
+    `INSERT INTO auth_otps (purpose, email, phone, code_hash, payload_json, expires_at, attempts, sends, last_sent_at, verified_at)
+     VALUES (?, ?, ?, ?, ?, datetime('now', '+${AUTH_OTP_MINUTES} minutes'), 0, 1, datetime('now'), NULL)
+     ON CONFLICT(purpose, email) DO UPDATE SET phone = excluded.phone, code_hash = excluded.code_hash,
+       payload_json = excluded.payload_json, expires_at = excluded.expires_at, attempts = 0,
+       sends = sends + 1, last_sent_at = datetime('now'), verified_at = NULL`,
+    input.purpose,
+    cleanEmail,
+    phone,
+    codeHash,
+    JSON.stringify(payloadObj),
+  );
+
+  const mailRes = await sendAuthOtpEmail({
+    to: cleanEmail,
+    name: displayName,
+    code,
+    purpose: input.purpose,
+    minutes: AUTH_OTP_MINUTES,
+  });
+  const smsSent = phone ? await sendOtpSms(phone, code) : false;
+  const delivered = (mailRes.success && !mailRes.devMode) || smsSent;
+
+  if (isProduction() && !delivered) {
+    return { ok: false, error: 'Could not deliver the OTP to your email or phone. Please check your details and try again.' };
+  }
+  if (!mailRes.success && !smsSent) {
+    return { ok: false, error: 'Could not send OTP. Please try again in a minute.' };
+  }
+
+  return {
+    ok: true,
+    sentTo: maskEmail(cleanEmail),
+    devCode: mailRes.devMode && !smsSent && !isProduction() ? code : undefined,
+  };
+}
+
+export function verifyAuthOtp<T = Record<string, unknown>>(
+  purpose: 'register' | 'login' | 'reset',
+  email: string,
+  code: string,
+): { ok: boolean; payload?: T; error?: string } {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanCode = (code || '').trim();
+  if (!cleanEmail || !/^\d{6}$/.test(cleanCode)) {
+    return { ok: false, error: 'Please enter the 6-digit OTP.' };
+  }
+
+  const row = get<{
+    id: number;
+    code_hash: string;
+    payload_json: string;
+    expires_at: string;
+    attempts: number;
+    verified_at: string | null;
+  }>(
+    'SELECT id, code_hash, payload_json, expires_at, attempts, verified_at FROM auth_otps WHERE purpose = ? AND email = ?',
+    purpose,
+    cleanEmail,
+  );
+
+  if (!row) return { ok: false, error: 'No OTP request found. Please request a new code.' };
+  if (row.verified_at) return { ok: false, error: 'This OTP has already been used. Please request a new code.' };
+  if (row.attempts >= AUTH_OTP_MAX_ATTEMPTS) {
+    return { ok: false, error: 'Too many wrong attempts. Please request a new OTP.' };
+  }
+  if (+new Date(row.expires_at.replace(' ', 'T') + 'Z') < Date.now()) {
+    return { ok: false, error: 'This OTP has expired. Please request a new one.' };
+  }
+
+  if (hashAuthOtp(purpose, cleanEmail, cleanCode) !== row.code_hash) {
+    run('UPDATE auth_otps SET attempts = attempts + 1 WHERE id = ?', row.id);
+    const left = AUTH_OTP_MAX_ATTEMPTS - (row.attempts + 1);
+    return {
+      ok: false,
+      error: left > 0 ? `Incorrect OTP. ${left} attempt${left === 1 ? '' : 's'} left.` : 'Too many wrong attempts. Please request a new OTP.',
+    };
+  }
+
+  run("UPDATE auth_otps SET verified_at = datetime('now') WHERE id = ?", row.id);
+  let payload: T = {} as T;
+  try {
+    payload = JSON.parse(row.payload_json) as T;
+  } catch {}
+  return { ok: true, payload };
+}
+
+export function issueResetTokenFromOtp(email: string, code: string): { ok: boolean; token?: string; error?: string } {
+  const verified = verifyAuthOtp<{ userId?: number }>('reset', email, code);
+  if (!verified.ok || !verified.payload?.userId) {
+    return { ok: false, error: verified.error || 'Invalid or expired OTP.' };
+  }
+  const rawToken = randomBytes(32).toString('hex');
+  const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  run("UPDATE password_resets SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL", verified.payload.userId);
+  run(
+    'INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
+    verified.payload.userId,
+    tokenHash,
+    expiresAt,
+  );
+  return { ok: true, token: rawToken };
 }

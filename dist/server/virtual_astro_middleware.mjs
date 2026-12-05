@@ -1,11 +1,11 @@
 import { t as sequence, ut as defineMiddleware } from "./chunks/sequence_BTIhAKFo.mjs";
-import { n as all, r as db } from "./chunks/db_BERLGekb.mjs";
-import { u as userFromCookies } from "./chunks/auth_i7Jyy2i2.mjs";
-import { t as generatePageMarkdown } from "./chunks/agent-markdown_D-7fjIv2.mjs";
-import { l as expireHolds, m as reconcileOrderStock, x as syncProducts } from "./chunks/stock_8OOfV_wZ.mjs";
-import { t as registerInventoryNotifications } from "./chunks/notify_iaafw-iR.mjs";
-import { t as reconcileOrder } from "./chunks/checkout_Bv0lb07Q.mjs";
-import { a as refundOrderCoins } from "./chunks/coins_DpOep9WR.mjs";
+import { n as all, r as db } from "./chunks/db_Dc1NU4Pr.mjs";
+import { p as userFromCookies } from "./chunks/auth_Cf4hQREy.mjs";
+import { t as generatePageMarkdown } from "./chunks/agent-markdown_c8SlTbyx.mjs";
+import { l as expireHolds, m as reconcileOrderStock, x as syncProducts } from "./chunks/stock_Dyd7EnSS.mjs";
+import { t as registerInventoryNotifications } from "./chunks/notify_CO7PnbmH.mjs";
+import { t as reconcileOrder } from "./chunks/checkout_DWo4-sIC.mjs";
+import { a as refundOrderCoins } from "./chunks/coins_DC7zCFu3.mjs";
 //#region src/lib/commerce/housekeeping.ts
 var ABANDON_HOURS = 24;
 /**
@@ -90,6 +90,7 @@ var LEGACY = {
 	"/our-certificates": "/about#certificates",
 	"/our-leadership-vision": "/about",
 	"/about-us": "/about",
+	"/it-annual-maintenance-contract-amc-terms-and-conditions": "/terms-and-conditions",
 	"/product/canon-printer": "/products",
 	"/product/basic-plan": "/membership",
 	"/product/professional-it-support": "/membership",
@@ -100,7 +101,6 @@ var GONE_LEGACY = /* @__PURE__ */ new Set([
 	"/our-services",
 	"/quality-it-hardware-services-2",
 	"/cpu-desktop-and-laptop-repair-policy",
-	"/it-annual-maintenance-contract-amc-terms-and-conditions",
 	"/board-committee"
 ]);
 var PRIVATE = /^\/(admin|account|api|vendor)(\/|$)/;
@@ -113,7 +113,10 @@ var onRequest$1 = defineMiddleware(async (ctx, next) => {
 	}
 	const url = ctx.url;
 	const pathname = new URL(ctx.request.url).pathname;
-	if (!pathname.startsWith("/_") && !pathname.startsWith("/uploads/") && ctx.request.method === "GET") {
+	const rawHost = (ctx.request.headers.get("x-forwarded-host") || ctx.request.headers.get("host") || url.host).toLowerCase().split(",")[0].trim().replace(/:\d+$/, "");
+	const rawProto = (ctx.request.headers.get("x-forwarded-proto") || url.protocol.replace(":", "")).toLowerCase().split(",")[0].trim();
+	const needsDomainRedirect = (rawHost === "virnobyte.com" || rawHost === "www.virnobyte.com") && (rawHost === "www.virnobyte.com" || rawProto === "http");
+	if ((ctx.request.method === "GET" || ctx.request.method === "HEAD") && !pathname.startsWith("/_") && !pathname.startsWith("/uploads/")) {
 		let clean = pathname.replace(/\/{2,}/g, "/");
 		if (clean.length > 1 && clean.endsWith("/")) clean = clean.replace(/\/+$/, "");
 		if (!PRIVATE.test(clean)) clean = clean.toLowerCase();
@@ -126,8 +129,9 @@ var onRequest$1 = defineMiddleware(async (ctx, next) => {
 			}
 		});
 		const target = LEGACY[clean] ?? clean;
+		if (needsDomainRedirect) return ctx.redirect(`https://virnobyte.com${target}${url.search}`, 301);
 		if (target !== pathname) return ctx.redirect(target + url.search, 301);
-	}
+	} else if (needsDomainRedirect && (ctx.request.method === "GET" || ctx.request.method === "HEAD")) return ctx.redirect(`https://virnobyte.com${pathname}${url.search}`, 301);
 	const accept = ctx.request.headers.get("accept") || "";
 	if ((accept.includes("text/markdown") || accept.includes("text/x-markdown") || url.searchParams.get("format") === "markdown") && ctx.request.method === "GET" && !PRIVATE.test(pathname) && !SHOPPER.test(pathname)) {
 		const md = generatePageMarkdown(pathname, url.origin);

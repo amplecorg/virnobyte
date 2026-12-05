@@ -3,7 +3,7 @@ import { PORTFOLIO_CATEGORIES } from '../data';
 
 export type FieldType =
   | 'text' | 'slug' | 'textarea' | 'markdown' | 'number' | 'money' | 'bool'
-  | 'select' | 'image' | 'images' | 'list' | 'faqs' | 'color' | 'date' | 'readonly' | 'kv';
+  | 'select' | 'image' | 'images' | 'file' | 'video' | 'list' | 'faqs' | 'color' | 'date' | 'readonly' | 'kv';
 
 export interface FieldDef {
   name: string;
@@ -131,6 +131,8 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'benefits', label: 'Benefits', type: 'list' },
       { name: 'note', label: 'Important note', type: 'textarea', rows: 2, help: 'Shown highlighted. Use for limitations, e.g. data recovery is not guaranteed.' },
       { name: 'faqs', label: 'FAQs', type: 'faqs', help: 'Shown on the page and added as FAQ schema.' },
+      { name: 'terms_file', label: 'Terms & conditions file', type: 'file', section: 'Terms & conditions', help: 'Upload a PDF, TXT, MD, DOC/DOCX, or image file specific to this service. Displayed on the service page.' },
+      { name: 'terms_text', label: 'Terms & conditions text (optional)', type: 'markdown', rows: 6, help: 'Optional text or HTML terms shown on the service page alongside or instead of an uploaded file.' },
       { name: 'footer', label: 'Show in footer and home page', type: 'bool', half: true, section: 'Visibility' },
       { name: 'published', label: 'Published', type: 'bool', half: true },
       { name: 'sort', label: 'Display order', type: 'number', half: true },
@@ -163,10 +165,10 @@ export const RESOURCES: Record<string, ResourceDef> = {
     ],
     publicUrl: (r) => `/blog/${r.slug}`,
     fields: [
-      { name: 'title', label: 'Article Title', type: 'text', required: true, max: 100, section: 'Article Content' },
+      { name: 'title', label: 'Article Title', type: 'text', required: true, section: 'Article Content' },
       { name: 'slug', label: 'Article web address (URL)', type: 'slug', required: true, half: true, help: 'Short link name, e.g. ssd-vs-hdd becomes /blog/ssd-vs-hdd.' },
       { name: 'author', label: 'Author / Team Name', type: 'text', half: true, help: 'e.g. "Virnobyte Team" or "Senior Hardware Engineer"' },
-      { name: 'description', label: 'Meta description & intro summary', type: 'textarea', rows: 3, required: true, max: 200, help: 'Displayed under the headline and in Google search snippet.' },
+      { name: 'description', label: 'Meta description & intro summary', type: 'textarea', rows: 3, required: true, help: 'Displayed under the headline and in Google search snippet.' },
       {
         name: 'body',
         label: 'Article content (HTML or Markdown)',
@@ -257,8 +259,9 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { value: 'price_desc', label: 'Price: high to low', sql: 'price DESC' },
       { value: 'name', label: 'Name A–Z', sql: 'name COLLATE NOCASE' },
     ],
-    search: ['name', 'category'],
+    search: ['id', 'name', 'category'],
     columns: [
+      { name: 'id', label: 'Product ID' },
       { name: 'name', label: 'Product' },
       { name: 'category', label: 'Category' },
       { name: 'price', label: 'Price', type: 'money' },
@@ -276,7 +279,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'mrp', label: 'Crossed-out MRP (₹)', type: 'money', half: true, help: 'Original MRP. Discount percentage is auto-calculated.' },
       { name: 'hsn', label: 'HSN code (for GST invoice)', type: 'text', half: true, help: 'e.g. 8471 computers & laptops, 8523 storage, 8525 CCTV cameras, 8517 routers, 8504 UPS. Blank = default from Settings → Company profile.' },
       { name: 'gst_rate', label: 'GST rate %', type: 'number', half: true, help: 'Price above includes this GST. 0 = default from Settings (18%).' },
-      { name: 'images', label: 'Product photos', type: 'images', help: 'Upload or drag and drop multiple photos. The first photo is the main cover image.' },
+      { name: 'images', label: 'Product photos & videos', type: 'images', help: 'Upload or drag and drop multiple photos and videos. Drag items to set the exact sequence.' },
 
       { name: 'offer_tag', label: 'Offer tag under price (Line 1)', type: 'text', half: true, section: 'Under-Price Offers (Image 1)', help: 'Shows with 🏷️ icon right under price, e.g. Extra ₹1,000 off with Virnobyte Card. Leave blank to hide.' },
       { name: 'diagnostic_setup', label: 'Secondary perk under price (Line 2)', type: 'text', half: true, help: 'Shows with + right below the offer tag, e.g. Free On-Site Diagnostic Setup Included. Leave blank to hide.' },

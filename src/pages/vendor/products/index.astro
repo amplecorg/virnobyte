@@ -1,38 +1,36 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
-import { when } from '@/lib/inventory/format';
-import { listingRequests, sellerCounts, withdrawListing } from '@/lib/inventory/seller';
+import { removeListing, sellerCounts, vendorProducts } from '@/lib/inventory/seller';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
 
-/** Seller Hub → Listings: new products the vendor asked to sell, and where each review stands. */
+/** Seller Hub → My Products: vendor's own products published on the main website /products section. */
 const vendor = vendorFromCookies(Astro.cookies);
-let flash = Astro.url.searchParams.get('submitted') ? 'Listing submitted. Virnobyte reviews new products within 1–2 working days.' : '';
+const savedId = Astro.url.searchParams.get('saved');
+let flash = savedId ? `Product #${savedId} saved and published to the website.` : '';
 let error = '';
 if (vendor && Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   try {
-    if (f.get('_action') === 'withdraw') {
-      withdrawListing(vendor, Number(f.get('id')));
-      flash = 'Listing withdrawn.';
+    if (f.get('_action') === 'remove') {
+      removeListing(vendor, Number(f.get('id')));
+      flash = 'Product removed from your inventory and hidden from the store.';
     }
   } catch (e: any) {
     error = e.message;
   }
 }
-const rows = vendor ? listingRequests(vendor.id) : [];
+const rows = vendor ? vendorProducts(vendor.id) : [];
 const counts = vendor ? sellerCounts(vendor.id) : null;
-const LABEL = { PENDING: 'In review', APPROVED: 'Live', REJECTED: 'Needs changes' } as const;
-const CLS = { PENDING: 'low', APPROVED: 'active', REJECTED: 'out' } as const;
 const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('en-IN')}`);
 ---
 
-<Vendor title="Listings" vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
+<Vendor title="My Products" vendorName={vendor?.name} active="listings" toShip={counts?.toShip}>
   <div class="sh-head">
     <div>
-      <h1>Product listings</h1>
-      <p>Sell something that is not in the Virnobyte catalogue yet? Create a listing — once approved it goes live on the store and into your Inventory.</p>
+      <h1>My products</h1>
+      <p>Your own product catalogue. Products you add here appear on the main website Products page with your images and pricing, tracked by Product ID.</p>
     </div>
-    <a class="btn btn--sm sh-primary" href="/vendor/products/new">+ New listing</a>
+    <a class="btn btn--sm sh-primary" href="/vendor/products/new">+ Add product</a>
   </div>
 
   {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
@@ -45,10 +43,12 @@ const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('e
           <thead>
             <tr>
               <th style="width:76px"><span class="sr-only">Photo</span></th>
+              <th>Product ID</th>
               <th>Product</th>
+              <th class="num">Selling price</th>
+              <th class="num">MRP</th>
+              <th class="num">Stock</th>
               <th>Status</th>
-              <th class="num">Your price</th>
-              <th class="num">Units</th>
               <th><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -56,27 +56,28 @@ const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('e
             {rows.map((r) => (
               <tr>
                 <td class="sh-c-img">{r.images[0] ? <img class="sh-thumb" src={r.images[0]} alt="" loading="lazy" /> : <span class="sh-thumb empty">—</span>}</td>
+                <td><code>#{r.id}</code></td>
                 <td>
                   <div class="sh-item-name">{r.name}</div>
-                  <div class="sh-meta">{r.category} · submitted {when(r.created_at)}</div>
-                  {r.status === 'REJECTED' && r.review_note && <div class="small" style="color:#b91c1c;margin-top:4px">Reviewer: {r.review_note}</div>}
+                  <div class="sh-meta">{r.category} · {r.condition}{r.sku ? ` · SKU ${r.sku}` : ''}</div>
                 </td>
-                <td><span class:list={['sh-status', CLS[r.status]]}>{LABEL[r.status]}</span></td>
-                <td class="num">{inr(r.supply_price)}</td>
+                <td class="num"><strong>{inr(r.price)}</strong></td>
+                <td class="num">{inr(r.mrp)}</td>
                 <td class="num">{r.qty}</td>
+                <td>
+                  <span class:list={['sh-status', r.published && r.qty > 0 ? 'active' : 'out']}>
+                    {r.published ? (r.qty > 0 ? 'Live' : 'Out of stock') : 'Hidden'}
+                  </span>
+                </td>
                 <td style="white-space:nowrap">
-                  {r.status === 'APPROVED' ? (
-                    <a class="small" href="/vendor/inventory">In Inventory →</a>
-                  ) : (
-                    <>
-                      <a class="small" href={`/vendor/products/new?edit=${r.id}`}>{r.status === 'REJECTED' ? 'Fix & resubmit' : 'Edit'}</a>
-                      <form method="post" style="display:inline" data-confirm={`Withdraw ${r.name}?`}>
-                        <input type="hidden" name="_action" value="withdraw" />
-                        <input type="hidden" name="id" value={r.id} />
-                        <button class="sh-linkbtn" style="color:#b91c1c;font-size:13px;margin-left:10px" type="submit">Withdraw</button>
-                      </form>
-                    </>
-                  )}
+                  <a class="small" href={`/products/${r.slug}`} target="_blank" rel="noopener">View</a>
+                  <span class="muted"> · </span>
+                  <a class="small" href={`/vendor/products/new?edit=${r.id}`}>Edit</a>
+                  <form method="post" style="display:inline" data-confirm={`Remove ${r.name} (#${r.id}) from the store?`}>
+                    <input type="hidden" name="_action" value="remove" />
+                    <input type="hidden" name="id" value={r.id} />
+                    <button class="sh-linkbtn" style="color:#b91c1c;font-size:13px;margin-left:10px" type="submit">Remove</button>
+                  </form>
                 </td>
               </tr>
             ))}
@@ -85,8 +86,8 @@ const inr = (n: number | null) => (n == null ? '—' : `₹${n.toLocaleString('e
       </section>
     ) : (
       <section class="sh-card sh-empty">
-        <b>No listings yet</b>
-        Most products are already in the catalogue — add those from <a href="/vendor/inventory?add=1">Inventory → Add a product</a>. Use a new listing only for items we do not sell yet.
+        <b>No products yet</b>
+        Click “+ Add product” to upload your first product with images, price, and stock.
       </section>
     )
   }

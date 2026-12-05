@@ -34,7 +34,9 @@ async function img(key: string | undefined, width = 720): Promise<CardImg | null
   const out = await getImage({ src: r.meta, width: Math.min(width, r.meta.width), format: 'webp', quality: 78 });
   return { src: out.src, kind: 'photo' };
 }
-const imagesOf = (p: Product) => (Array.isArray(p.images) && p.images.length ? p.images : p.image ? [p.image] : []).filter(Boolean);
+const isVideoUrl = (u: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u);
+const imagesOf = (p: Product) =>
+  (Array.isArray(p.images) && p.images.length ? p.images : p.image ? [p.image] : []).filter((u) => Boolean(u) && !isVideoUrl(u));
 
 // ── Formatting ───────────────────────────────────────────────────
 const inr = (v: number | null | undefined) =>
@@ -304,7 +306,7 @@ const PRICE_BANDS = [
           <div>
             <strong>Not sure what to buy?</strong>
             <p>Tell us your budget — an engineer will suggest the right part.</p>
-            <a href={c.whatsapp ?? '/contact'} rel="noopener">Ask on WhatsApp</a>
+            <a href={c.whatsappUrl('Hi Virnobyte, I need help choosing a product.')} rel="noopener" target="_blank">Ask on WhatsApp</a>
           </div>
         </div>
 
@@ -393,6 +395,9 @@ const PRICE_BANDS = [
                   <h3 class="st-card-title">
                     <a href={`/products/${x.p.slug}`}>{x.p.name}</a>
                   </h3>
+                  {x.p.vendor_name && (
+                    <p class="st-muted" style="font-size:0.82rem;margin:-4px 0 6px;">Vendor code: {x.p.vendor_name}</p>
+                  )}
                   {x.rating > 0 && (
                     <p class="st-rating" aria-label={`Rated ${x.rating} out of 5`}>
                       <span class="st-stars" style={`--rating:${x.rating}`} aria-hidden="true" />

@@ -80,18 +80,21 @@ export async function sendPasswordResetEmail({
   to,
   name,
   resetUrl,
+  otpCode,
 }: {
   to: string;
   name?: string;
   resetUrl: string;
+  otpCode?: string;
 }): Promise<{ success: boolean; devMode?: boolean; error?: string }> {
   const displayName = name ? name.trim() : 'there';
-  const subject = 'Reset your Virnobyte password';
+  const subject = otpCode ? `${otpCode} is your Virnobyte password reset code` : 'Reset your Virnobyte password';
 
+  const otpText = otpCode ? `\nYour 6-digit password reset OTP is: ${otpCode}\n(Valid for 10 minutes)\n` : '';
   const text = `Hello ${displayName},
 
 We received a request to reset the password for your Virnobyte account (${to}).
-
+${otpText}
 To reset your password, visit the following link:
 ${resetUrl}
 
@@ -136,8 +139,12 @@ https://virnobyte.com
                 Hello <strong>${displayName}</strong>,
               </p>
               <p style="margin: 0 0 24px 0; font-size: 15px; color: #334155;">
-                We received a request to reset the password for your Virnobyte account (<code>${to}</code>). Click the button below to choose a new password:
+                We received a request to reset the password for your Virnobyte account (<code>${to}</code>). Click the button below to choose a new password${otpCode ? ', or enter the 6-digit OTP code' : ''}:
               </p>
+              ${otpCode ? `<div style="margin: 0 0 24px 0; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; text-align: center;">
+                <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b;">Password Reset OTP (valid 10 mins)</p>
+                <p style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0b2545;">${otpCode}</p>
+              </div>` : ''}
               <!-- Button -->
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 28px 0;">
                 <tr>
@@ -180,5 +187,32 @@ https://virnobyte.com
     text,
     html,
   });
+}
+
+export async function sendAuthOtpEmail({
+  to,
+  name,
+  code,
+  purpose,
+  minutes = 10,
+}: {
+  to: string;
+  name?: string;
+  code: string;
+  purpose: 'register' | 'login';
+  minutes?: number;
+}): Promise<{ success: boolean; devMode?: boolean; error?: string }> {
+  const displayName = name ? name.trim() : 'there';
+  const actionLabel = purpose === 'register' ? 'complete your Virnobyte account registration' : 'sign in to your Virnobyte account';
+  const subject = `${code} is your Virnobyte verification code`;
+  const text = `Hello ${displayName},\n\nYour 6-digit OTP to ${actionLabel} is: ${code}\n\nThis code is valid for ${minutes} minutes. If you did not request this, you can safely ignore this email.\n\nVirnobyte Team`;
+  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff">
+  <div style="margin-bottom:16px;font-size:20px;font-weight:800;color:#0b2545;">VIRNO<span style="color:#0284c7;">BYTE</span></div>
+  <p style="margin:0 0 12px 0;font-size:15px;color:#1e293b;">Hello <strong>${displayName}</strong>,</p>
+  <p style="margin:0 0 16px 0;font-size:15px;color:#334155;">Your 6-digit OTP to ${actionLabel} is:</p>
+  <p style="font-size:32px;font-weight:800;letter-spacing:8px;margin:18px 0;color:#0b2545;text-align:center;background:#f8fafc;padding:14px;border-radius:8px;border:1px solid #e2e8f0;">${code}</p>
+  <p style="color:#64748b;font-size:13px;margin:0;">Valid for ${minutes} minutes. If you did not request this, you can safely ignore this email.</p>
+</div>`;
+  return sendEmail({ to, subject, text, html });
 }
 
