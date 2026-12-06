@@ -2,7 +2,7 @@ import { t as __exportAll } from "./rolldown-runtime_8H4AJuhK.mjs";
 import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { h as verifyAuthOtp, o as maskEmail, r as createSession, s as rateLimit, t as authenticate, u as sendAuthOtp } from "./auth_CT-1_pp_.mjs";
-import { t as $$Auth } from "./Auth_rL8xzWRf.mjs";
+import { t as $$Auth } from "./Auth_DSJ8zb4t.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
 import { n as validateEmailSyntax } from "./validation_CHKrT4Px.mjs";
 import { t as $$GoogleButton } from "./GoogleButton_9JfRAsyn.mjs";
@@ -24,14 +24,14 @@ var $$Login = createComponent(async ($$result, $$props, $$slots) => {
 	let email = "";
 	let otpStep = false;
 	let otp = "";
-	let otpChannel = "both";
+	let otpChannel = "sms";
 	let sentTo = "";
 	let devCode = void 0;
 	if (Astro.request.method === "POST") {
 		const form = await Astro.request.formData();
 		const action = String(form.get("action") ?? "start");
-		const rawCh = String(form.get("otpChannel") ?? "both");
-		otpChannel = rawCh === "email" || rawCh === "sms" ? rawCh : "both";
+		const rawCh = String(form.get("otpChannel") ?? "sms");
+		otpChannel = rawCh === "email" || rawCh === "both" ? rawCh : "sms";
 		email = String(form.get("email") ?? "").trim().toLowerCase();
 		if (action === "verify") {
 			otpStep = true;
@@ -114,7 +114,7 @@ We sent a 6-digit login OTP to <strong>${sentTo}</strong>. Enter it below to fin
 		"autocomplete": "one-time-code",
 		"value": otp,
 		"hint": "Valid for 10 minutes. Check your email inbox/spam or SMS."
-	})} <button class="btn btn--block" type="submit">${isCheckout ? "Verify OTP & Continue to Checkout" : "Verify OTP & Sign in"}</button> </form> <form method="post" style="margin-top: 0.75rem;"> <input type="hidden" name="action" value="resend"> <input type="hidden" name="email"${addAttribute(email, "value")}> <div class="otp-channel" style="margin-bottom: 0.5rem;"> <span class="otp-channel-label">Resend OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail / Email</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button> </form> <p class="small muted" style="margin-top: 1rem;"> <a${addAttribute(Astro.url.pathname + Astro.url.search, "href")}>Back to sign in</a> </p> </div>` : renderTemplate`${renderComponent($$result, "Fragment", Fragment, {}, { "default": ($$result) => renderTemplate` ${renderComponent($$result, "GoogleButton", $$GoogleButton, { "next": safeNext })} <form method="post"> <input type="hidden" name="action" value="start"> ${renderComponent($$result, "Field", $$Field, {
+	})} <button class="btn btn--block" type="submit">${isCheckout ? "Verify OTP & Continue to Checkout" : "Verify OTP & Sign in"}</button> </form> <form method="post" style="margin-top: 0.75rem;"> <input type="hidden" name="action" value="resend"> <input type="hidden" name="email"${addAttribute(email, "value")}> <div class="otp-channel" style="margin-bottom: 0.5rem;"> <span class="otp-channel-label">Resend OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button> </form> <p class="small muted" style="margin-top: 1rem;"> <a${addAttribute(Astro.url.pathname + Astro.url.search, "href")}>Back to sign in</a> </p> </div>` : renderTemplate`${renderComponent($$result, "Fragment", Fragment, {}, { "default": ($$result) => renderTemplate` ${renderComponent($$result, "GoogleButton", $$GoogleButton, { "next": safeNext })} <form method="post"> <input type="hidden" name="action" value="start"> ${renderComponent($$result, "Field", $$Field, {
 		"label": "Email (Gmail)",
 		"name": "email",
 		"type": "email",
@@ -127,7 +127,7 @@ We sent a 6-digit login OTP to <strong>${sentTo}</strong>. Enter it below to fin
 		"type": "password",
 		"required": true,
 		"autocomplete": "current-password"
-	})} <div class="otp-channel"> <span class="otp-channel-label">Send login OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail / Email</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <div style="display: flex; justify-content: flex-end; margin-top: -0.25rem; margin-bottom: 0.25rem;"> <a href="/account/forgot-password" class="small muted">Forgot password?</a> </div> <button class="btn btn--block" type="submit">${isCheckout ? "Send OTP & Continue" : "Send OTP & Sign in"}</button> </form> ` })}`}<p class="small muted">
+	})} <div class="otp-channel"> <span class="otp-channel-label">Send login OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <div style="display: flex; justify-content: flex-end; margin-top: -0.25rem; margin-bottom: 0.25rem;"> <a href="/account/forgot-password" class="small muted">Forgot password?</a> </div> <button class="btn btn--block" type="submit">${isCheckout ? "Send OTP & Continue" : "Send OTP & Sign in"}</button> </form> ` })}`}<p class="small muted">
 New here? <a${addAttribute(`/account/register${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""}`, "href")}>Create an account</a>.
 </p> ` })}`;
 }, "C:/Programming section/virnobyte/src/pages/account/login.astro", void 0);

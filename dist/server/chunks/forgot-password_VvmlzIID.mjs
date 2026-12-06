@@ -2,7 +2,7 @@ import { t as __exportAll } from "./rolldown-runtime_8H4AJuhK.mjs";
 import { A as renderTemplate, N as addAttribute, T as Fragment, V as createAstro, j as maybeRenderHead, w as renderComponent } from "./sequence_BTIhAKFo.mjs";
 import { t as createComponent } from "./compiler_B6nf2Usq.mjs";
 import { a as issueResetTokenFromOtp, f as siteOrigin, n as createPasswordReset, s as rateLimit } from "./auth_CT-1_pp_.mjs";
-import { t as $$Auth } from "./Auth_rL8xzWRf.mjs";
+import { t as $$Auth } from "./Auth_DSJ8zb4t.mjs";
 import { t as $$Field } from "./Field_DozAohjX.mjs";
 import { n as validateEmailSyntax } from "./validation_CHKrT4Px.mjs";
 //#region src/pages/account/forgot-password.astro
@@ -19,15 +19,15 @@ var $$ForgotPassword = createComponent(async ($$result, $$props, $$slots) => {
 	let error = "";
 	let email = "";
 	let otp = "";
-	let otpChannel = "both";
+	let otpChannel = "sms";
 	let submitted = false;
 	let devUrl = void 0;
 	let devCode = void 0;
 	if (Astro.request.method === "POST") {
 		const form = await Astro.request.formData();
 		const action = String(form.get("action") ?? "send");
-		const rawCh = String(form.get("otpChannel") ?? "both");
-		otpChannel = rawCh === "email" || rawCh === "sms" ? rawCh : "both";
+		const rawCh = String(form.get("otpChannel") ?? "sms");
+		otpChannel = rawCh === "email" || rawCh === "both" ? rawCh : "sms";
 		if (form.get("website")) submitted = true;
 		else if (action === "verify-otp") {
 			email = String(form.get("email") ?? "").trim();
@@ -82,7 +82,7 @@ If an account with that email exists, we have sent a password reset link and a 6
 		"autocomplete": "email",
 		"value": email,
 		"hint": "We will send a secure reset link and 6-digit OTP."
-	})} <div class="otp-channel"> <span class="otp-channel-label">Send reset OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail / Email</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <button class="btn btn--block" type="submit">Send reset link &amp; OTP</button> </form> <p class="small muted">
+	})} <div class="otp-channel"> <span class="otp-channel-label">Send reset OTP via</span> <div class="otp-channel-grid"> <label class="otp-choice"><input type="radio" name="otpChannel" value="email"${addAttribute(otpChannel === "email", "checked")}> Gmail</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="sms"${addAttribute(otpChannel === "sms", "checked")}> SMS</label> <label class="otp-choice"><input type="radio" name="otpChannel" value="both"${addAttribute(otpChannel === "both", "checked")}> Both</label> </div> </div> <button class="btn btn--block" type="submit">Send reset link &amp; OTP</button> </form> <p class="small muted">
 Remember your password? <a href="/account/login">Sign in</a>.
 </p> ` })}`}` })}`;
 }, "C:/Programming section/virnobyte/src/pages/account/forgot-password.astro", void 0);

@@ -10,10 +10,22 @@ const { title, heading, lede } = Astro.props;
 
 <Base title={title} description={lede ?? heading} noindex>
   <section class="section auth">
-    <div class="wrap">
+    <div class="wrap auth-shell">
+      <aside class="auth-aside" aria-hidden="true">
+        <span class="auth-brand-pill">VIRNOBYTE STORE</span>
+        <h2>Fast, verified hardware &amp; doorstep service.</h2>
+        <p class="auth-aside-sub">Sign in to track your orders, download GST invoices, manage Virno Coins, and book doorstep support.</p>
+        <ul class="auth-perks">
+          <li><strong>OTP-Secured Account</strong><span>Verify via Gmail, SMS, or both</span></li>
+          <li><strong>Virno Coins Rewards</strong><span>Earn &amp; redeem coins on every order</span></li>
+          <li><strong>Live Order Tracking</strong><span>Instant GST invoices &amp; easy cancellation</span></li>
+        </ul>
+      </aside>
       <div class="card box">
-        <h1>{heading}</h1>
-        {lede && <p class="muted">{lede}</p>}
+        <div class="auth-head">
+          <h1>{heading}</h1>
+          {lede && <p class="muted">{lede}</p>}
+        </div>
         <slot />
       </div>
     </div>
@@ -21,15 +33,97 @@ const { title, heading, lede } = Astro.props;
 </Base>
 
 <style>
+  .auth {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    min-height: calc(100vh - 180px);
+    display: grid;
+    align-items: center;
+  }
+  .auth-shell {
+    max-width: 960px;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+    gap: 28px;
+    align-items: stretch;
+  }
+  .auth-aside {
+    background: linear-gradient(145deg, #0b2545 0%, #133b6e 55%, #0f4c81 100%);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 36px 32px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    box-shadow: 0 20px 45px rgba(11, 37, 69, 0.16);
+  }
+  .auth-brand-pill {
+    display: inline-block;
+    width: fit-content;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .auth-aside h2 {
+    margin: 0;
+    font-size: clamp(1.5rem, 2.5vw, 1.9rem);
+    line-height: 1.2;
+    color: #ffffff;
+  }
+  .auth-aside-sub {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+  .auth-perks {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .auth-perks li {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: grid;
+    gap: 2px;
+  }
+  .auth-perks strong {
+    font-size: 0.9rem;
+    color: #ffffff;
+  }
+  .auth-perks span {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.76);
+  }
   .box {
+    width: 100%;
     max-width: 480px;
     margin-inline: auto;
     display: grid;
-    gap: var(--space-5);
-    padding: var(--space-6);
+    gap: var(--space-4);
+    padding: clamp(24px, 4vw, 34px);
+    border-radius: 20px;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.07);
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+  }
+  .auth-head {
+    display: grid;
+    gap: 6px;
   }
   .box h1 {
-    font-size: var(--fs-title);
+    font-size: clamp(1.45rem, 2.5vw, 1.75rem);
+    line-height: 1.2;
+    margin: 0;
   }
   .box :global(form) {
     display: grid;
@@ -60,41 +154,58 @@ const { title, heading, lede } = Astro.props;
     gap: 8px;
   }
   .box :global(.otp-channel-label) {
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 700;
     color: #1e293b;
   }
   .box :global(.otp-channel-grid) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
+    padding: 4px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
   }
   .box :global(.otp-choice) {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 9px 10px;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 10px;
-    background: #ffffff;
+    padding: 10px 8px;
+    border-radius: 9px;
+    background: transparent;
+    color: #475569;
     font-size: 0.84rem;
-    font-weight: 600;
+    font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
     text-align: center;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+  }
+  .box :global(.otp-choice:hover) {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.65);
   }
   .box :global(.otp-choice:has(input:checked)) {
-    border-color: #0b2545;
-    background: #eff6ff;
-    color: #0b2545;
+    background: #0b2545;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(11, 37, 69, 0.22);
   }
   .box :global(.otp-choice input) {
-    accent-color: #0b2545;
-    margin: 0;
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
   }
-  @media (max-width: 480px) {
-    .box :global(.otp-channel-grid) {
+  @media (max-width: 860px) {
+    .auth-shell {
       grid-template-columns: 1fr;
+    }
+    .auth-aside {
+      display: none;
     }
   }
 </style>

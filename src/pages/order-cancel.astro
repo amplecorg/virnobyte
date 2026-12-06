@@ -20,15 +20,15 @@ let error = '';
 let info = '';
 let devCode = '';
 let otpStep = false;
-let otpChannel: OtpChannel = 'both';
+let otpChannel: OtpChannel = 'sms';
 let reason = '';
 let sentTo = maskEmail(String(order.customer_email || order.account_email || ''));
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const action = String(f.get('_action') ?? 'send');
-  const rawCh = String(f.get('otpChannel') ?? 'both');
-  otpChannel = rawCh === 'email' || rawCh === 'sms' ? rawCh : 'both';
+  const rawCh = String(f.get('otpChannel') ?? 'sms');
+  otpChannel = rawCh === 'email' || rawCh === 'both' ? rawCh : 'sms';
   reason = String(f.get('reason') ?? '').trim().slice(0, 200);
 
   if (!rateLimit(`cancel-otp:${Astro.clientAddress}:${ref}`, 20, 15 * 60_000)) {
@@ -158,7 +158,7 @@ const cancellable = isOrderCancellable(order.order_status);
               For your security, we will send a 6-digit OTP before cancelling this order. Choose where to receive the OTP:
             </p>
             <div class="ov-channel-grid">
-              <label class="ov-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+              <label class="ov-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
               <label class="ov-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
               <label class="ov-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
             </div>
@@ -328,34 +328,43 @@ const cancellable = isOrderCancellable(order.order_status);
   .ov-channel-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
+    padding: 4px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
   }
   .ov-choice {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 9px 10px;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 10px;
-    background: #ffffff;
-    font-size: 0.84rem;
-    font-weight: 600;
+    padding: 10px 8px;
+    border-radius: 9px;
+    background: transparent;
+    color: #475569;
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
     text-align: center;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+  }
+  .ov-choice:hover {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.65);
   }
   .ov-choice:has(input:checked) {
-    border-color: #0b2545;
-    background: #eff6ff;
-    color: #0b2545;
+    background: #0b2545;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(11, 37, 69, 0.22);
   }
   .ov-choice input {
-    accent-color: #0b2545;
-    margin: 0;
-  }
-  @media (max-width: 480px) {
-    .ov-channel-grid {
-      grid-template-columns: 1fr;
-    }
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
   }
 </style>

@@ -18,7 +18,7 @@ const errors: Record<string, string> = {};
 const values = { name: '', email: '', phone: '' };
 let otpStep = false;
 let otp = '';
-let otpChannel: OtpChannel = 'both';
+let otpChannel: OtpChannel = 'sms';
 let sentTo = '';
 let devCode: string | undefined = undefined;
 let infoMsg = '';
@@ -26,8 +26,8 @@ let infoMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? 'start');
-  const rawCh = String(form.get('otpChannel') ?? 'both');
-  otpChannel = rawCh === 'email' || rawCh === 'sms' ? rawCh : 'both';
+  const rawCh = String(form.get('otpChannel') ?? 'sms');
+  otpChannel = rawCh === 'email' || rawCh === 'both' ? rawCh : 'sms';
   values.email = String(form.get('email') ?? '').trim().toLowerCase();
 
   if (action === 'verify') {
@@ -170,7 +170,7 @@ if (Astro.request.method === 'POST') {
         <div class="otp-channel" style="margin-bottom: 0.5rem;">
           <span class="otp-channel-label">Resend OTP via</span>
           <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
             <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
             <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
           </div>
@@ -193,7 +193,7 @@ if (Astro.request.method === 'POST') {
         <div class="otp-channel">
           <span class="otp-channel-label">Send verification OTP via</span>
           <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail / Email</label>
+            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
             <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
             <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
           </div>
