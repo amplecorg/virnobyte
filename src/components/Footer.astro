@@ -7,7 +7,14 @@ const settings = getSettings();
 const c = contactInfo(settings);
 const footerServices = services().filter((s) => s.footer);
 const social = Object.entries(settings.business.social).filter(([, v]) => v) as [string, string][];
-const SOCIAL_LABEL: Record<string, string> = { facebook: 'Facebook', x: 'X', linkedin: 'LinkedIn', instagram: 'Instagram' };
+const SOCIAL_LABEL: Record<string, string> = { facebook: 'Facebook', x: 'X', linkedin: 'LinkedIn', instagram: 'Instagram', youtube: 'YouTube' };
+const SOCIAL_ICON: Record<string, 'facebook' | 'x' | 'linkedin' | 'instagram' | 'youtube'> = {
+  facebook: 'facebook',
+  x: 'x',
+  linkedin: 'linkedin',
+  instagram: 'instagram',
+  youtube: 'youtube',
+};
 const year = new Date().getFullYear();
 ---
 
@@ -72,9 +79,17 @@ const year = new Date().getFullYear();
       {
         social.length > 0 && (
           <ul class="social">
-            {social.map(([k, href]) => (
-              <li><a href={href} rel="noopener me" target="_blank">{SOCIAL_LABEL[k] ?? k}</a></li>
-            ))}
+            {social.map(([k, href]) => {
+              const iconName = SOCIAL_ICON[k.toLowerCase()];
+              return (
+                <li>
+                  <a href={href} rel="noopener me" target="_blank" class="social-link">
+                    {iconName && <Icon name={iconName} size={16} />}
+                    <span>{SOCIAL_LABEL[k.toLowerCase()] ?? k}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         )
       }
@@ -102,6 +117,11 @@ const year = new Date().getFullYear();
   .site-footer a:hover {
     text-decoration: underline;
     color: #fff;
+  }
+  .social-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
   .top {
     display: grid;
