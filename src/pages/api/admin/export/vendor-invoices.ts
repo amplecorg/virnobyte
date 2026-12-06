@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { csvResponse } from '@/lib/inventory/export';
-import { vendorInvoices } from '@/lib/inventory/invoices';
+import { PAYOUT_METHODS, vendorInvoices } from '@/lib/inventory/invoices';
 
 export const GET: APIRoute = ({ locals, url }) => {
   if (!locals.user || locals.user.role !== 'admin') {
@@ -22,6 +22,7 @@ export const GET: APIRoute = ({ locals, url }) => {
     inv.lines.map((l) => `${l.name} (x${l.qty})`).join('; '),
     inv.total,
     inv.payout_status,
+    inv.payout_method ? PAYOUT_METHODS[inv.payout_method] : '',
     inv.payout_ref,
     inv.paid_at ?? '',
     inv.price_missing ? 'Yes' : 'No',
@@ -39,6 +40,7 @@ export const GET: APIRoute = ({ locals, url }) => {
       'Items',
       'Amount (INR)',
       'Payout Status',
+      'Paid By',
       'Payout Ref',
       'Paid At',
       'Price Missing',

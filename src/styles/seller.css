@@ -1,41 +1,21 @@
 /* Virnobyte Seller Hub (vendor portal). Builds on global.css + admin.css tokens. */
+:root {
+  --sh-navy: #0f1b2d;
+  --sh-navy-2: #16263d;
+  --sh-amber: #fbbf24;
+  --sh-side-w: 252px;
+  --sh-tabbar-h: 64px;
+  --sh-line: #e3e7ec;
+}
 body.seller {
   background: #eef1f4;
   min-height: 100vh;
 }
 
-/* Top bar */
-.sh-top {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 20px;
-  min-height: 58px;
-  background: #0f1b2d;
-  color: #fff;
-  flex-wrap: wrap;
-}
-.sh-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-.sh-back:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.4);
+/* ---------- Signed-in frame ---------- */
+.sh-app {
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 .sh-brand {
   display: flex;
@@ -46,71 +26,406 @@ body.seller {
   font-size: 15px;
   white-space: nowrap;
 }
+.sh-brand:hover {
+  color: #fff;
+}
 .sh-brand b {
-  color: #fbbf24;
+  color: var(--sh-amber);
   font-weight: 800;
 }
-.sh-nav {
-  display: flex;
-  gap: 2px;
-  align-self: stretch;
-}
-.sh-nav a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px;
-  color: #d5dde8;
-  text-decoration: none;
-  font-weight: 600;
+.sh-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--sh-amber), #f59e0b);
+  color: var(--sh-navy);
+  font-weight: 800;
   font-size: 14px;
-  border-bottom: 3px solid transparent;
 }
-.sh-nav a:hover {
-  color: #fff;
-}
-.sh-nav a[aria-current='page'] {
-  color: #fff;
-  border-bottom-color: #fbbf24;
+.sh-avatar--sm {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 13px;
 }
 .sh-badge {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #fbbf24;
-  color: #0f1b2d;
+  background: var(--sh-amber);
+  color: var(--sh-navy);
   font-size: 12px;
   font-weight: 800;
   display: inline-grid;
   place-items: center;
 }
-.sh-me {
-  margin-left: auto;
+
+/* Sidebar (desktop) */
+.sh-side {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .sh-app {
+    display: grid;
+    grid-template-columns: var(--sh-side-w) minmax(0, 1fr);
+  }
+  .sh-side {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px 14px;
+    background: var(--sh-navy);
+    color: #fff;
+    overflow-y: auto;
+  }
+  .sh-side .sh-brand {
+    padding: 2px 8px 6px;
+  }
+  .sh-store {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.06);
+    border: 1px solid rgb(255 255 255 / 0.08);
+  }
+  .sh-store-txt {
+    display: grid;
+    min-width: 0;
+  }
+  .sh-store-txt strong {
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sh-store-txt small {
+    font-size: 12px;
+    color: #9fb0c6;
+  }
+  .sh-sidenav {
+    display: grid;
+    gap: 2px;
+  }
+  .sh-sidenav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    color: #c9d4e2;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .sh-sidenav a span:not(.sh-badge) {
+    flex: 1;
+  }
+  .sh-sidenav a:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.06);
+  }
+  .sh-sidenav a[aria-current='page'] {
+    color: var(--sh-navy);
+    background: var(--sh-amber);
+  }
+  .sh-sidenav a[aria-current='page'] .sh-badge {
+    background: var(--sh-navy);
+    color: var(--sh-amber);
+  }
+  .sh-side-foot {
+    margin-top: auto;
+    display: grid;
+    gap: 2px;
+    padding-top: 12px;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+  }
+  .sh-side-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: #c9d4e2;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .sh-side-link:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.06);
+  }
+  .sh-side-foot form {
+    margin: 0;
+  }
+}
+
+/* Top bar (phone / tablet) */
+.sh-body {
+  min-width: 0;
+}
+.sh-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 14px;
-}
-.sh-signout {
-  background: none;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 6px;
-  padding: 5px 12px;
+  gap: 10px;
+  padding: env(safe-area-inset-top) 12px 0;
+  min-height: 56px;
+  background: var(--sh-navy);
   color: #fff;
-  font: inherit;
-  font-size: 13px;
+}
+.sh-top .sh-brand {
+  margin-right: auto;
+  font-size: 16px;
+}
+.sh-iconbtn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
   cursor: pointer;
 }
-.sh-signout:hover {
-  border-color: #fff;
+.sh-iconbtn:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+.sh-back-ic {
+  transform: rotate(90deg);
+}
+.sh-me {
+  position: relative;
+}
+.sh-me > summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.sh-me > summary::-webkit-details-marker {
+  display: none;
+}
+.sh-me > summary:focus-visible {
+  outline: 2px solid var(--sh-amber);
+  outline-offset: 2px;
+}
+.sh-me-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: min(260px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 18px 40px -12px rgb(11 23 36 / 0.35);
+  border: 1px solid var(--sh-line);
+  display: grid;
+  gap: 2px;
+}
+.sh-me-menu p {
+  display: grid;
+  padding: 8px 10px 10px;
+  margin: 0 0 4px;
+  border-bottom: 1px solid var(--sh-line);
+  font-size: 14px;
+}
+.sh-me-menu small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.sh-me-menu a,
+.sh-me-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sh-me-menu a:hover,
+.sh-me-menu button:hover {
+  background: #f3f5f7;
+}
+.sh-me-menu form {
+  margin: 0;
+}
+@media (min-width: 1024px) {
+  .sh-top {
+    display: none;
+  }
+}
+
+/* Bottom tabs (phone / tablet), like seller apps */
+.sh-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: calc(var(--sh-tabbar-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid var(--sh-line);
+  box-shadow: 0 -6px 18px -10px rgb(11 23 36 / 0.25);
+}
+.sh-tabbar a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  color: #5b6b7f;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sh-tab-ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 30px;
+  border-radius: 999px;
+  transition: background-color 0.15s;
+}
+.sh-tab-ic .sh-badge {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  font-size: 10.5px;
+  padding: 0 5px;
+  background: #dc2626;
+  color: #fff;
+  border: 2px solid #fff;
+}
+.sh-tabbar a[aria-current='page'] {
+  color: var(--sh-navy);
+}
+.sh-tabbar a[aria-current='page'] .sh-tab-ic {
+  background: #fdf0c8;
+}
+@media (min-width: 1024px) {
+  .sh-tabbar {
+    display: none;
+  }
+}
+
+/* ---------- Public pages (sign in, register) ---------- */
+.sh-pubtop {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 0 clamp(12px, 3vw, 28px);
+  background: var(--sh-navy);
+  color: #fff;
+}
+.sh-publink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sh-publink:hover {
+  color: var(--sh-navy);
+  background: var(--sh-amber);
+  border-color: var(--sh-amber);
+}
+.sh-pubmain {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .sh-pubtop .sh-brand {
+    font-size: 14px;
+  }
+  .sh-publink {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+/* Seller sign-in card: Seller Hub colours on the shared AuthShell. */
+.sh-public .auth-brand {
+  background: linear-gradient(150deg, #0f1b2d 0%, #16263d 55%, #24344f 100%);
+}
+.sh-public .auth-perk-ic {
+  color: var(--sh-amber);
+}
+.sh-public .auth-kicker {
+  color: var(--sh-amber);
+  border-color: rgb(251 191 36 / 0.35);
+  background: rgb(251 191 36 / 0.1);
+}
+.sh-signin {
+  max-width: 480px;
+  margin: clamp(24px, 8vw, 72px) auto;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.sh-signin-ic {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fdf0c8;
+  color: #92400e;
 }
 
 /* Page */
 .sh-main {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 22px 16px 90px;
+  padding: clamp(14px, 3vw, 28px) clamp(12px, 3vw, 28px) calc(var(--sh-tabbar-h) + 40px + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .sh-main {
+    padding-bottom: 90px;
+  }
 }
 .sh-head {
   display: flex;
@@ -123,6 +438,12 @@ body.seller {
 .sh-head h1 {
   font-size: 1.6rem;
   margin: 0;
+  letter-spacing: -0.01em;
+}
+@media (max-width: 640px) {
+  .sh-head h1 {
+    font-size: 1.3rem;
+  }
 }
 .sh-head p {
   margin: 4px 0 0;
@@ -130,10 +451,17 @@ body.seller {
 }
 .sh-card {
   background: #fff;
-  border: 1px solid #d9dee5;
-  border-radius: 10px;
+  border: 1px solid var(--sh-line);
+  border-radius: 14px;
   padding: 18px 20px;
   margin-bottom: 16px;
+  box-shadow: 0 1px 2px rgb(11 23 36 / 0.04);
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .sh-card {
+    padding: 16px 14px;
+  }
 }
 .sh-card > h2 {
   font-size: 1.05rem;
@@ -164,8 +492,8 @@ body.seller {
 }
 .sh-metric {
   background: #fff;
-  border: 1px solid #d9dee5;
-  border-radius: 10px;
+  border: 1px solid var(--sh-line);
+  border-radius: 14px;
   padding: 14px 16px;
   text-decoration: none;
   color: inherit;
@@ -201,7 +529,7 @@ a.sh-metric:hover {
   gap: 12px;
   flex-wrap: wrap;
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: 12px;
   margin-bottom: 16px;
   border: 1px solid #f2d48a;
   background: #fff8e6;
@@ -539,7 +867,7 @@ details.sh-more[open] > summary {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--sh-tabbar-h) + env(safe-area-inset-bottom));
   z-index: 30;
   display: none;
   justify-content: center;
@@ -550,6 +878,12 @@ details.sh-more[open] > summary {
 }
 .sh-savebar.show {
   display: flex;
+}
+@media (min-width: 1024px) {
+  .sh-savebar {
+    left: var(--sh-side-w);
+    bottom: 0;
+  }
 }
 .sh-savebar-inner {
   width: 100%;
@@ -615,15 +949,6 @@ details.sh-more[open] > summary {
   .sh-order-body {
     grid-template-columns: 1fr;
   }
-  .sh-brand span {
-    display: none;
-  }
-  .sh-me-name {
-    display: none;
-  }
-  .sh-nav a {
-    padding: 0 10px;
-  }
   .sh-inv thead {
     display: none;
   }
@@ -674,11 +999,17 @@ details.sh-more[open] > summary {
 /* Packing slip */
 @media print {
   .sh-top,
+  .sh-side,
+  .sh-tabbar,
+  .sh-pubtop,
   .no-print {
     display: none !important;
   }
   body.seller {
     background: #fff;
+  }
+  .sh-app {
+    display: block;
   }
   .sh-main {
     padding: 0;

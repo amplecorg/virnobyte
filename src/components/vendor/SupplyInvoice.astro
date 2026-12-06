@@ -1,7 +1,7 @@
 ---
 import { amountInWords, money } from '@/lib/commerce/invoice';
 import { when } from '@/lib/inventory/format';
-import type { VendorInvoice } from '@/lib/inventory/invoices';
+import { payoutLabel, type VendorInvoice } from '@/lib/inventory/invoices';
 
 /** Printable vendor → Virnobyte supply (tax) invoice. All values come from the issued snapshot. */
 interface Props {
@@ -48,7 +48,8 @@ const cell = 'padding:6px 8px;border:1px solid #cbd5e1;font-size:13px';
     </div>
   </div>
 
-  <table style="width:100%;border-collapse:collapse">
+  <div style="overflow-x:auto;max-width:100%">
+  <table style="width:100%;border-collapse:collapse;min-width:520px">
     <thead>
       <tr style="background:#f1f5f9">
         <th style={cell}>#</th><th style={cell + ';text-align:left'}>Item</th><th style={cell}>HSN</th><th style={cell}>Qty</th>
@@ -70,6 +71,7 @@ const cell = 'padding:6px 8px;border:1px solid #cbd5e1;font-size:13px';
       ))}
     </tbody>
   </table>
+  </div>
 
   <table style="margin:12px 0 0 auto;border-collapse:collapse;min-width:280px">
     <tr><td style={cell}>Taxable value</td><td style={cell + ';text-align:right'}>{money(inv.taxable)}</td></tr>
@@ -85,7 +87,7 @@ const cell = 'padding:6px 8px;border:1px solid #cbd5e1;font-size:13px';
   </table>
   <p class="small" style="margin-top:8px"><b>In words:</b> {amountInWords(inv.total)} only</p>
   <p class="small muted" style="margin-top:14px">
-    Payout: {inv.payout_status === 'PAID' ? `Paid ${when(inv.paid_at)}${inv.payout_ref ? ` · Ref ${inv.payout_ref}` : ''}` : 'Pending'} · Computer-generated invoice recorded on delivery via Virnobyte Seller Hub.
+    Payout: {inv.payout_status === 'PAID' ? `${payoutLabel(inv)} ${when(inv.paid_at)}${inv.payout_ref ? ` · ${inv.payout_method === 'cash' ? 'Note' : 'Ref'} ${inv.payout_ref}` : ''}` : 'Pending'} · Computer-generated invoice recorded on delivery via Virnobyte Seller Hub.
   </p>
 </article>
 

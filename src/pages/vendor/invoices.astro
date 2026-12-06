@@ -1,7 +1,7 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
 import SupplyInvoice from '@/components/vendor/SupplyInvoice.astro';
-import { inr, payoutSummary, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
+import { inr, payoutLabel, payoutSummary, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
 import { sellerCounts } from '@/lib/inventory/seller';
 import { when } from '@/lib/inventory/format';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
@@ -37,7 +37,7 @@ const counts = vendor ? sellerCounts(vendor.id) : null;
             <p>An invoice is created automatically for every order you deliver, at your price. Virnobyte pays out against these invoices.</p>
           </div>
           <div class="btn-row">
-            <a class="btn btn--sm sh-primary" href={`/api/vendor/export/invoices?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`} download>Download Excel (.csv)</a>
+            <a class="btn btn--sm sh-primary" href={`/vendor/api/export/invoices?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`} download>Download Excel (.csv)</a>
           </div>
         </div>
         <div class="sh-metrics">
@@ -68,7 +68,10 @@ const counts = vendor ? sellerCounts(vendor.id) : null;
                     <td class="small">{when(r.delivered_at)}</td>
                     <td class="num">{r.lines.reduce((a, l) => a + l.qty, 0)}</td>
                     <td class="num">{inr(r.total)}</td>
-                    <td><span class:list={['sh-status', r.payout_status === 'PAID' ? 'active' : 'low']}>{r.payout_status === 'PAID' ? 'Paid' : 'Pending'}</span></td>
+                    <td>
+                      <span class:list={['sh-status', r.payout_status === 'PAID' ? 'active' : 'low']}>{payoutLabel(r)}</span>
+                      {r.payout_status === 'PAID' && r.paid_at && <div class="small muted">{when(r.paid_at)}</div>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

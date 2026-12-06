@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS inv_vendor_invoices (
   payout_status TEXT NOT NULL DEFAULT 'UNPAID' CHECK (payout_status IN ('UNPAID','PAID')),
   paid_at TEXT,
   payout_ref TEXT NOT NULL DEFAULT '',
+  payout_method TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (source_id, order_id)
 );

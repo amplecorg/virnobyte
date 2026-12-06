@@ -3,14 +3,13 @@ import Base from '@/layouts/Base.astro';
 import PageHero from '@/components/PageHero.astro';
 import CtaBand from '@/components/CtaBand.astro';
 import Vendor from '@/layouts/Vendor.astro';
-import VendorLoginForm from '@/components/vendor/VendorLoginForm.astro';
+import VendorSignIn from '@/components/vendor/VendorSignIn.astro';
 import { page } from '@/lib/data';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { breadcrumbs, localBusiness } from '@/lib/schema';
 import { formatDate, markdown } from '@/lib/format';
-import { rateLimit } from '@/lib/auth';
-import { isSecure } from '@/lib/commerce/http';
-import { authenticateVendor, vendorBySlug, vendorFromCookies } from '@/lib/inventory/vendor';
+import { vendorBySlug, vendorFromCookies } from '@/lib/inventory/vendor';
+import { vendorSignIn, type VendorSignInState } from '@/lib/inventory/vendor-login';
 
 // Admin-editable static pages. Only these slugs are routed here.
 const ALLOWED = ['privacy-policy', 'terms-and-conditions', 'company-profile'] as const;
@@ -18,8 +17,7 @@ const slug = Astro.params.page!;
 const isStaticPage = ALLOWED.includes(slug as any);
 
 let matchedVendor = !isStaticPage ? vendorBySlug(slug) : undefined;
-let vendorLoginError = '';
-let vendorIdentifier = matchedVendor ? matchedVendor.email || matchedVendor.slug : '';
+let vendorState: VendorSignInState | undefined;
 
 if (matchedVendor) {
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -30,24 +28,11 @@ if (matchedVendor) {
     return Astro.redirect('/vendor', 303);
   }
 
-  if (Astro.request.method === 'POST') {
-    if (!rateLimit(`vendor-login:${Astro.clientAddress}`, 12, 10 * 60_000)) {
-      vendorLoginError = 'Too many sign-in attempts. Please wait a few minutes and try again.';
-    } else {
-      const f = await Astro.request.formData();
-      vendorIdentifier = String(f.get('identifier') ?? '').trim();
-      const password = String(f.get('password') ?? '');
-      const res = authenticateVendor(
-        Astro.cookies,
-        { identifier: vendorIdentifier, password, slug: matchedVendor.slug },
-        isSecure(Astro),
-      );
-      if (res.ok) {
-        return Astro.redirect('/vendor', 303);
-      }
-      vendorLoginError = res.error;
-    }
-  }
+  // The vendor's own link: password (ID / email / mobile), then a one-time code.
+  const res = await vendorSignIn(Astro, { slug: matchedVendor.slug });
+  if (res instanceof Response) return res;
+  vendorState = res;
+  if (!vendorState.identifier) vendorState.identifier = matchedVendor.slug;
 }
 
 if (!isStaticPage && !matchedVendor) return Astro.rewrite('/404');
@@ -73,13 +58,12 @@ const TITLES: Record<string, string> = {
 
 {
   matchedVendor ? (
-    <Vendor title={`${matchedVendor.name} · Sign in`} isLoginPage>
-      <VendorLoginForm
+    <Vendor title={`${matchedVendor.name} · Sign in`} isLoginPage publicAction={{ href: '/vendor/register', label: 'Become a seller' }}>
+      <VendorSignIn
+        state={vendorState!}
         vendorName={matchedVendor.name}
-        vendorSlug={matchedVendor.slug}
-        defaultIdentifier={vendorIdentifier}
         hasPassword={matchedVendor.has_password !== false}
-        error={vendorLoginError}
+        selfHref={`/${matchedVendor.slug}`}
       />
     </Vendor>
   ) : p ? (

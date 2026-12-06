@@ -704,9 +704,11 @@ export function db(): any {
         last_sent_at TEXT NOT NULL DEFAULT (datetime('now')),
         verified_at TEXT
       )`);
-      d.exec(`CREATE TABLE IF NOT EXISTS auth_otps (
+      // One-time sign-in codes for customers and sellers. `email` is the row key: the customer's email,
+      // or "vendor:<id>" for a seller account (sellers may have no email on file).
+      const authOtpsSql = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        purpose TEXT NOT NULL CHECK (purpose IN ('register','login','reset')),
+        purpose TEXT NOT NULL CHECK (purpose IN ('register','login','reset','vendor_login','vendor_register','vendor_reset')),
         email TEXT NOT NULL COLLATE NOCASE,
         phone TEXT NOT NULL DEFAULT '',
         code_hash TEXT NOT NULL,
@@ -716,7 +718,23 @@ export function db(): any {
         sends INTEGER NOT NULL DEFAULT 1,
         last_sent_at TEXT NOT NULL DEFAULT (datetime('now')),
         verified_at TEXT
-      )`);
+      )`;
+      d.exec(authOtpsSql('auth_otps'));
+      // Older databases only allowed the customer purposes: rebuild the (short-lived) table with the seller ones.
+      const otpTable = d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_otps'").get() as { sql: string } | undefined;
+      if (otpTable && !otpTable.sql.includes('vendor_login')) {
+        d.exec('BEGIN IMMEDIATE');
+        try {
+          d.exec('ALTER TABLE auth_otps RENAME TO auth_otps_old');
+          d.exec(authOtpsSql('auth_otps'));
+          d.exec('INSERT INTO auth_otps SELECT * FROM auth_otps_old');
+          d.exec('DROP TABLE auth_otps_old');
+          d.exec('COMMIT');
+        } catch (e) {
+          d.exec('ROLLBACK');
+          throw e;
+        }
+      }
       d.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_otps_purpose_email ON auth_otps(purpose, email)');
     } catch (migErr) {
       console.warn('[Virnobyte DB] Migration error for sign-in / coins / OTP columns:', migErr);
@@ -757,6 +775,9 @@ export function db(): any {
       if (!svcCols.has('terms_file')) d.exec("ALTER TABLE services ADD COLUMN terms_file TEXT NOT NULL DEFAULT ''");
       if (!svcCols.has('terms_text')) d.exec("ALTER TABLE services ADD COLUMN terms_text TEXT NOT NULL DEFAULT ''");
       d.exec(MARKETPLACE_SCHEMA);
+      // How a seller payout was settled: '' (not recorded), 'bank' (bank transfer / UPI) or 'cash'.
+      const vinvCols = new Set((d.prepare('PRAGMA table_info(inv_vendor_invoices)').all() as { name: string }[]).map((c) => c.name));
+      if (vinvCols.size && !vinvCols.has('payout_method')) d.exec("ALTER TABLE inv_vendor_invoices ADD COLUMN payout_method TEXT NOT NULL DEFAULT ''");
       d.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_sources_slug ON inv_sources(slug) WHERE slug != ''");
       const missingSlug = d.prepare("SELECT id, name FROM inv_sources WHERE kind = 'vendor' AND slug = ''").all() as { id: number; name: string }[];
       for (const v of missingSlug) {

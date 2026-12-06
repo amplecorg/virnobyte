@@ -269,7 +269,20 @@ const AUTH_OTP_MAX_ATTEMPTS = 5;
 const AUTH_OTP_MAX_SENDS = 5;
 const AUTH_OTP_RESEND_SECONDS = 60;
 
-function hashAuthOtp(purpose: 'register' | 'login' | 'reset', email: string, code: string): string {
+/** What a one-time code is for. Seller codes are keyed "vendor:<id>" (or the applicant's email when registering). */
+export type AuthOtpPurpose = 'register' | 'login' | 'reset' | 'vendor_login' | 'vendor_register' | 'vendor_reset';
+
+/** Words used in the SMS: "<code> is your Virnobyte <label> code." */
+const SMS_LABEL: Record<AuthOtpPurpose, string> = {
+  register: 'registration',
+  login: 'login',
+  reset: 'password reset',
+  vendor_login: 'Seller Hub login',
+  vendor_register: 'seller registration',
+  vendor_reset: 'Seller Hub password reset',
+};
+
+function hashAuthOtp(purpose: AuthOtpPurpose, email: string, code: string): string {
   return createHash('sha256').update(`${purpose}:${email.trim().toLowerCase()}:${code.trim()}`).digest('hex');
 }
 
@@ -296,8 +309,11 @@ export interface AuthOtpSendResult {
 }
 
 export async function sendAuthOtp(input: {
-  purpose: 'register' | 'login';
+  purpose: Exclude<AuthOtpPurpose, 'reset'>;
+  /** Where the email goes. May be empty for a seller with no email on file (SMS only). */
   email: string;
+  /** Row key when it is not the email, e.g. "vendor:12". */
+  key?: string;
   name?: string;
   phone?: string;
   payload?: Record<string, unknown>;
@@ -305,21 +321,24 @@ export async function sendAuthOtp(input: {
   resend?: boolean;
 }): Promise<AuthOtpSendResult> {
   const cleanEmail = input.email.trim().toLowerCase();
-  if (!cleanEmail) return { ok: false, error: 'Email is required.' };
+  const key = (input.key ?? cleanEmail).trim().toLowerCase();
+  if (!key) return { ok: false, error: 'Email is required.' };
 
   const existing = get<{
     phone: string;
     payload_json: string;
     sends: number;
     last_sent_at: string;
+    verified_at: string | null;
   }>(
-    'SELECT phone, payload_json, sends, last_sent_at FROM auth_otps WHERE purpose = ? AND email = ?',
+    'SELECT phone, payload_json, sends, last_sent_at, verified_at FROM auth_otps WHERE purpose = ? AND email = ?',
     input.purpose,
-    cleanEmail,
+    key,
   );
 
   if (input.resend) {
-    if (!existing) return { ok: false, error: 'No pending verification found. Please start again.' };
+    // Only a code that is still waiting to be used can be sent again.
+    if (!existing || existing.verified_at) return { ok: false, error: 'No pending verification found. Please start again.' };
     const since = (Date.now() - +new Date(existing.last_sent_at.replace(' ', 'T') + 'Z')) / 1000;
     if (since < AUTH_OTP_RESEND_SECONDS) {
       return { ok: false, error: `Please wait ${Math.ceil(AUTH_OTP_RESEND_SECONDS - since)} seconds before requesting a new code.` };
@@ -343,11 +362,15 @@ export async function sendAuthOtp(input: {
       : 'both');
   payloadObj.channel = channel;
 
-  const wantEmail = channel === 'email' || channel === 'both';
+  // "Both" on an account with no email falls back to SMS alone.
+  const wantEmail = (channel === 'email' || channel === 'both') && !!cleanEmail;
   const wantSms = channel === 'sms' || channel === 'both';
   const phone = (input.phone ?? existing?.phone ?? '').trim();
   const displayName = (input.name ?? (typeof payloadObj.name === 'string' ? payloadObj.name : '')).trim();
 
+  if (channel === 'email' && !cleanEmail) {
+    return { ok: false, error: 'There is no email address on this account. Please choose SMS OTP.' };
+  }
   if (channel === 'sms' && phone.replace(/\D/g, '').length < 10) {
     return { ok: false, error: 'A valid 10-digit mobile number is required for SMS OTP. Please choose Email (Gmail) OTP or update your mobile number.' };
   }
@@ -364,19 +387,21 @@ export async function sendAuthOtp(input: {
   }
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const codeHash = hashAuthOtp(input.purpose, cleanEmail, code);
+  const codeHash = hashAuthOtp(input.purpose, key, code);
 
   run(
     `INSERT INTO auth_otps (purpose, email, phone, code_hash, payload_json, expires_at, attempts, sends, last_sent_at, verified_at)
      VALUES (?, ?, ?, ?, ?, datetime('now', '+${AUTH_OTP_MINUTES} minutes'), 0, 1, datetime('now'), NULL)
      ON CONFLICT(purpose, email) DO UPDATE SET phone = excluded.phone, code_hash = excluded.code_hash,
        payload_json = excluded.payload_json, expires_at = excluded.expires_at, attempts = 0,
-       sends = sends + 1, last_sent_at = datetime('now'), verified_at = NULL`,
+       sends = CASE WHEN ? THEN sends + 1 ELSE 1 END, last_sent_at = datetime('now'), verified_at = NULL`,
     input.purpose,
-    cleanEmail,
+    key,
     phone,
     codeHash,
     JSON.stringify(payloadObj),
+    // A fresh sign-in starts the resend count again; only resends add to it.
+    input.resend ? 1 : 0,
   );
 
   const mailRes = wantEmail
@@ -388,7 +413,7 @@ export async function sendAuthOtp(input: {
         minutes: AUTH_OTP_MINUTES,
       })
     : { success: false, devMode: false };
-  const smsSent = wantSms && phone ? await sendOtpSms(phone, code, input.purpose === 'register' ? 'registration' : 'login') : false;
+  const smsSent = wantSms && phone ? await sendOtpSms(phone, code, SMS_LABEL[input.purpose]) : false;
   const delivered = (wantEmail && mailRes.success && !mailRes.devMode) || smsSent;
 
   if (isProduction() && !delivered) {
@@ -406,13 +431,13 @@ export async function sendAuthOtp(input: {
   return {
     ok: true,
     channel,
-    sentTo: sentParts.join(' and ') || maskEmail(cleanEmail),
+    sentTo: sentParts.join(' and ') || (cleanEmail ? maskEmail(cleanEmail) : maskPhone(phone)),
     devCode: ((!wantEmail || mailRes.devMode) && !smsSent && !isProduction()) ? code : undefined,
   };
 }
 
 export function verifyAuthOtp<T = Record<string, unknown>>(
-  purpose: 'register' | 'login' | 'reset',
+  purpose: AuthOtpPurpose,
   email: string,
   code: string,
 ): { ok: boolean; payload?: T; error?: string } {
@@ -459,6 +484,26 @@ export function verifyAuthOtp<T = Record<string, unknown>>(
     payload = JSON.parse(row.payload_json) as T;
   } catch {}
   return { ok: true, payload };
+}
+
+/** What a code that is still waiting to be used carries (e.g. to refill a form when the person goes back to edit it). */
+export function pendingAuthOtpPayload<T = Record<string, unknown>>(purpose: AuthOtpPurpose, key: string): T | undefined {
+  const row = get<{ payload_json: string }>(
+    'SELECT payload_json FROM auth_otps WHERE purpose = ? AND email = ? AND verified_at IS NULL',
+    purpose,
+    key.trim().toLowerCase(),
+  );
+  if (!row) return undefined;
+  try {
+    return JSON.parse(row.payload_json) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Forgets what a used code carried (e.g. a seller application's bank details) once it has been acted on. */
+export function clearAuthOtpPayload(purpose: AuthOtpPurpose, key: string) {
+  run("UPDATE auth_otps SET payload_json = '{}' WHERE purpose = ? AND email = ?", purpose, key.trim().toLowerCase());
 }
 
 export function issueResetTokenFromOtp(email: string, code: string): { ok: boolean; token?: string; error?: string } {

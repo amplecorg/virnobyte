@@ -1,8 +1,15 @@
 ---
+/**
+ * Seller Hub (vendor portal) frame.
+ * Desktop: dark sidebar with the store and the menu. Phone / tablet: slim top bar + app-style bottom tabs.
+ * Public pages (sign in, register, forgot password) get only a small top bar.
+ */
 import '@/styles/global.css';
 import '@/styles/admin.css';
 import '@/styles/inventory.css';
 import '@/styles/seller.css';
+import Icon from '@/components/Icon.astro';
+import { contactInfo } from '@/lib/settings';
 
 interface Props {
   title: string;
@@ -10,85 +17,155 @@ interface Props {
   active?: 'home' | 'orders' | 'inventory' | 'listings' | 'invoices';
   /** Orders waiting to ship, shown as a badge on the Orders tab. */
   toShip?: number;
+  /** Sign in / register / password pages: no menu. */
   isLoginPage?: boolean;
+  /** Link at the right of the public top bar. */
+  publicAction?: { href: string; label: string };
 }
-const { title, vendorName, active, toShip = 0, isLoginPage = false } = Astro.props;
+const { title, vendorName, active, toShip = 0, isLoginPage = false, publicAction } = Astro.props;
 const NAV = [
-  { key: 'home', href: '/vendor', label: 'Home' },
-  { key: 'orders', href: '/vendor/orders', label: 'Orders', badge: toShip },
-  { key: 'inventory', href: '/vendor/inventory', label: 'Inventory' },
-  { key: 'listings', href: '/vendor/products', label: 'Listings' },
-  { key: 'invoices', href: '/vendor/invoices', label: 'Invoices & payouts' },
-];
+  { key: 'home', href: '/vendor', label: 'Home', short: 'Home', icon: 'home' },
+  { key: 'orders', href: '/vendor/orders', label: 'Orders', short: 'Orders', icon: 'box', badge: toShip },
+  { key: 'inventory', href: '/vendor/inventory', label: 'Inventory', short: 'Stock', icon: 'layers' },
+  { key: 'listings', href: '/vendor/products', label: 'Listings', short: 'Listings', icon: 'tag' },
+  { key: 'invoices', href: '/vendor/invoices', label: 'Invoices & payouts', short: 'Payouts', icon: 'wallet' },
+] as const;
+const initials =
+  (vendorName ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('') || 'S';
+const c = contactInfo();
+const helpUrl = c.whatsappUrl(`Hi ${c.name}, I am a seller${vendorName ? ` (${vendorName})` : ''} and need help with Seller Hub.`);
+const signedIn = !!vendorName;
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0f1b2d" />
     <title>{title} · Virnobyte Seller Hub</title>
     <link rel="icon" href="/favicon.ico" />
   </head>
-  <body class="admin seller">
-    <header class="sh-top">
-      <button type="button" class="sh-back" data-sh-back data-fallback={vendorName && active !== 'home' ? '/vendor' : '/'} aria-label="Go back">
-        ← Back
-      </button>
-      <a class="sh-brand" href="/vendor">
-        <img src="/virnobyte-logo-white.png" alt="" width="34" height="27" />
-        <span>Virnobyte <b>Seller Hub</b></span>
-      </a>
-      {
-        vendorName && (
-          <nav class="sh-nav" aria-label="Seller Hub">
+  <body class:list={['seller', signedIn ? 'admin' : 'sh-public']}>
+    {
+      signedIn ? (
+        <div class="sh-app">
+          <aside class="sh-side" aria-label="Seller Hub">
+            <a class="sh-brand" href="/vendor">
+              <img src="/virnobyte-logo-white.png" alt="" width="34" height="27" />
+              <span>Virnobyte <b>Seller Hub</b></span>
+            </a>
+            <div class="sh-store">
+              <span class="sh-avatar" aria-hidden="true">{initials}</span>
+              <span class="sh-store-txt">
+                <strong>{vendorName}</strong>
+                <small>Seller account</small>
+              </span>
+            </div>
+            <nav class="sh-sidenav" aria-label="Seller Hub menu">
+              {NAV.map((n) => (
+                <a href={n.href} aria-current={active === n.key ? 'page' : undefined}>
+                  <Icon name={n.icon} size={19} />
+                  <span>{n.label}</span>
+                  {'badge' in n && n.badge ? <span class="sh-badge">{n.badge}</span> : null}
+                </a>
+              ))}
+            </nav>
+            <div class="sh-side-foot">
+              <a class="sh-side-link" href={helpUrl} target="_blank" rel="noopener">
+                <Icon name="whatsapp" size={18} /> Seller support
+              </a>
+              <form method="post" action="/vendor/logout">
+                <button class="sh-side-link" type="submit"><Icon name="logout" size={18} /> Sign out</button>
+              </form>
+            </div>
+          </aside>
+
+          <div class="sh-body">
+            <header class="sh-top">
+              {active !== 'home' && (
+                <button type="button" class="sh-iconbtn" data-sh-back data-fallback="/vendor" aria-label="Go back">
+                  <Icon name="chevron" size={20} class="sh-back-ic" />
+                </button>
+              )}
+              <a class="sh-brand" href="/vendor">
+                <img src="/virnobyte-logo-white.png" alt="" width="30" height="24" />
+                <span>Seller <b>Hub</b></span>
+              </a>
+              <details class="sh-me">
+                <summary aria-label="Account menu">
+                  <span class="sh-avatar sh-avatar--sm" aria-hidden="true">{initials}</span>
+                </summary>
+                <div class="sh-me-menu">
+                  <p><strong>{vendorName}</strong><small>Seller account</small></p>
+                  <a href={helpUrl} target="_blank" rel="noopener"><Icon name="whatsapp" size={17} /> Seller support</a>
+                  <form method="post" action="/vendor/logout">
+                    <button type="submit"><Icon name="logout" size={17} /> Sign out</button>
+                  </form>
+                </div>
+              </details>
+            </header>
+            <main class="sh-main inv">
+              <slot />
+            </main>
+          </div>
+
+          <nav class="sh-tabbar" aria-label="Seller Hub">
             {NAV.map((n) => (
               <a href={n.href} aria-current={active === n.key ? 'page' : undefined}>
-                {n.label}
-                {n.badge ? <span class="sh-badge">{n.badge}</span> : null}
+                <span class="sh-tab-ic">
+                  <Icon name={n.icon} size={21} />
+                  {'badge' in n && n.badge ? <span class="sh-badge">{n.badge > 99 ? '99+' : n.badge}</span> : null}
+                </span>
+                <span>{n.short}</span>
               </a>
             ))}
           </nav>
-        )
-      }
-      {
-        vendorName && (
-          <div class="sh-me">
-            <span class="sh-me-name">{vendorName}</span>
-            <form method="post" action="/vendor/logout">
-              <button class="sh-signout" type="submit">Sign out</button>
-            </form>
-          </div>
-        )
-      }
-    </header>
-    <main class="sh-main inv">
-      {
-        vendorName || isLoginPage ? (
-          <slot />
-        ) : (
-          <section class="sh-card sh-signin">
-            <h1>Sign in to Seller Hub</h1>
-            <p>Please sign in with your Vendor ID / email and password, or open your dedicated vendor portal URL.</p>
-            <p style="margin-top:14px" class="btn-row">
-              <a class="btn" href="/vendor/login">Go to Vendor Login →</a>
-              <a class="btn btn--ghost" href="/vendor/register">Become a seller</a>
-            </p>
-          </section>
-        )
-      }
-    </main>
+        </div>
+      ) : (
+        <>
+          <header class="sh-pubtop">
+            <a class="sh-brand" href="/vendor/login">
+              <img src="/virnobyte-logo-white.png" alt="" width="32" height="26" />
+              <span>Virnobyte <b>Seller Hub</b></span>
+            </a>
+            {publicAction && <a class="sh-publink" href={publicAction.href}>{publicAction.label}</a>}
+          </header>
+          {
+            isLoginPage ? (
+              <main class="sh-pubmain">
+                <slot />
+              </main>
+            ) : (
+              <main class="sh-pubmain">
+                <section class="sh-card sh-signin">
+                  <span class="sh-signin-ic" aria-hidden="true"><Icon name="lock" size={26} /></span>
+                  <h1>Please sign in to Seller Hub</h1>
+                  <p>Your session has ended, or this page needs a seller account.</p>
+                  <p class="btn-row">
+                    <a class="btn sh-primary" href="/vendor/login">Sign in</a>
+                    <a class="btn btn--ghost" href="/vendor/register">Become a seller</a>
+                  </p>
+                </section>
+              </main>
+            )
+          }
+        </>
+      )
+    }
     <script>
       document.querySelectorAll<HTMLButtonElement>('[data-sh-back]').forEach((btn) =>
         btn.addEventListener('click', () => {
-          const fallback = btn.dataset.fallback || '/';
-          if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
-            window.history.back();
-          } else {
-            window.location.href = fallback;
-          }
+          const fallback = btn.dataset.fallback || '/vendor';
+          if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) window.history.back();
+          else window.location.href = fallback;
         }),
       );
       document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
@@ -96,6 +173,11 @@ const NAV = [
           if (!confirm(f.dataset.confirm!)) e.preventDefault();
         }),
       );
+      // Close the account menu when tapping elsewhere.
+      document.addEventListener('click', (e) => {
+        const me = document.querySelector<HTMLDetailsElement>('.sh-me[open]');
+        if (me && !me.contains(e.target as Node)) me.open = false;
+      });
     </script>
   </body>
 </html>

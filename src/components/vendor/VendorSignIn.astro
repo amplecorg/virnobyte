@@ -1,0 +1,114 @@
+---
+/**
+ * Seller Hub sign-in screen: ID + password (or a private link), then the one-time code.
+ * Used by /vendor/login, /<slug> and /vendor/access.
+ * The logic lives in lib/inventory/vendor-login.ts.
+ */
+import AuthShell from '@/components/AuthShell.astro';
+import Field from '@/components/Field.astro';
+import Icon from '@/components/Icon.astro';
+import OtpEntry from '@/components/OtpEntry.astro';
+import { SELLER_PERKS, type VendorSignInState } from '@/lib/inventory/vendor-login';
+
+interface Props {
+  state: VendorSignInState;
+  /** Set on a vendor's own link (/<slug>). */
+  vendorName?: string;
+  hasPassword?: boolean;
+  /** Where this form posts back to (the page's own address). */
+  selfHref: string;
+  resetDone?: boolean;
+}
+const { state, vendorName, hasPassword = true, selfHref, resetDone = false } = Astro.props;
+const otp = state.step === 'otp';
+const link = state.link;
+const heading = otp || link ? "Verify it's you" : vendorName ? `Sign in · ${vendorName}` : 'Sign in to Seller Hub';
+const lede = otp ? undefined : link ? `Signing in as ${link.name}. We will send a 6-digit code to the mobile / email on this seller account.` : 'Manage orders, stock, listings and payouts.';
+---
+
+<AuthShell
+  kicker="Seller Hub"
+  brandHeading="Sell to customers across India with Virnobyte."
+  perks={SELLER_PERKS}
+  brandFoot="Approved sellers only · Secure sign in"
+  heading={heading}
+  lede={lede}
+>
+  {resetDone && !otp && <p class="alert alert--ok" role="status">Your password has been changed. Sign in with the new password.</p>}
+  {state.info && <p class="alert alert--ok" role="status">{state.info}</p>}
+  {
+    otp ? (
+      <OtpEntry
+        title="Enter your sign-in code"
+        sentTo={state.sentTo}
+        name="otp"
+        submitLabel="Verify & sign in"
+        hidden={{ action: 'verify', vid: String(state.vendorId), otpChannel: state.channel }}
+        resend={{ action: 'resend', vid: String(state.vendorId) }}
+        channel={state.channel}
+        resendIn={state.resendIn}
+        error={state.error}
+        devCode={state.devCode}
+        changeHref={link ? '/vendor/login' : selfHref}
+        changeLabel={link ? 'Sign in with password instead' : 'Use a different account'}
+      />
+    ) : link ? (
+      <>
+        {state.error && <p class="alert alert--error" role="alert">{state.error}</p>}
+        <form method="post" action={selfHref}>
+          <input type="hidden" name="action" value="start" />
+          <input type="hidden" name="t" value={link.token} />
+          <fieldset class="otp-channel">
+            <legend class="otp-channel-label">Send my sign-in code by</legend>
+            <div class="otp-channel-grid">
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={state.channel === 'sms'} /> SMS</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={state.channel === 'email'} /> Gmail</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={state.channel === 'both'} /> Both</label>
+            </div>
+          </fieldset>
+          <button class="btn btn--block sh-primary" type="submit">Send code <Icon name="arrow" size={18} /></button>
+        </form>
+        <p class="auth-switch">Not {link.name}? <a href="/vendor/login">Sign in with your Vendor ID</a></p>
+      </>
+    ) : (
+      <>
+        {state.error && <p class="alert alert--error" role="alert">{state.error}</p>}
+        {!hasPassword && vendorName && (
+          <p class="auth-note">
+            <Icon name="lock" size={18} />
+            <span>No Seller Hub password is set for <strong>{vendorName}</strong> yet. Use <a href="/vendor/forgot-password">Forgot password?</a> to set one with a code.</span>
+          </p>
+        )}
+        <form method="post" action={selfHref}>
+          <input type="hidden" name="action" value="start" />
+          <Field
+            label="Vendor ID, email or mobile"
+            name="identifier"
+            required
+            autocomplete="username"
+            value={state.identifier}
+            placeholder="e.g. mystore01 or you@gmail.com"
+          />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+            aside={{ href: '/vendor/forgot-password', label: 'Forgot password?' }}
+          />
+          <fieldset class="otp-channel">
+            <legend class="otp-channel-label">Get your sign-in code by</legend>
+            <div class="otp-channel-grid">
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={state.channel === 'sms'} /> SMS</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={state.channel === 'email'} /> Gmail</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={state.channel === 'both'} /> Both</label>
+            </div>
+          </fieldset>
+          <button class="btn btn--block sh-primary" type="submit">Continue <Icon name="arrow" size={18} /></button>
+        </form>
+        <p class="auth-switch">New to Virnobyte? <a href="/vendor/register">Become a seller</a></p>
+      </>
+    )
+  }
+</AuthShell>

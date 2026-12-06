@@ -1,9 +1,11 @@
 ---
 import Vendor from '@/layouts/Vendor.astro';
+import Icon from '@/components/Icon.astro';
 import { all } from '@/lib/db';
 import { ago } from '@/lib/inventory/format';
 import { confirmSourceStock } from '@/lib/inventory/stock';
 import { listings, sellerCounts, sellerOrders } from '@/lib/inventory/seller';
+import { inr, payoutSummary } from '@/lib/inventory/invoices';
 import { vendorFromCookies } from '@/lib/inventory/vendor';
 
 /** Seller Hub home: what needs doing today. */
@@ -21,6 +23,7 @@ const src = vendor ? all<any>('SELECT stock_updated_at, stale_hours FROM inv_sou
 const counts = vendor ? sellerCounts(vendor.id) : null;
 const toShip = vendor ? sellerOrders(vendor.id, 'unshipped', '', 5) : [];
 const items = vendor ? listings(vendor.id) : [];
+const payouts = vendor ? payoutSummary(vendor.id) : null;
 const outOf = items.filter((l) => l.available === 0);
 const low = items.filter((l) => l.available > 0 && l.available <= 2);
 
@@ -29,31 +32,35 @@ const hoursSince = src?.stock_updated_at ? (Date.now() - +new Date(src.stock_upd
 const stale = !!src?.stale_hours && hoursSince > src.stale_hours;
 const dueSoon = !!src?.stale_hours && !stale && hoursSince > src.stale_hours * 0.6;
 const fmtShipBy = (d: Date | null) => (d ? d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
+const hour = Number(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
+const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 ---
 
 <Vendor title="Home" vendorName={vendor?.name} active="home" toShip={counts?.toShip}>
   <div class="sh-head">
     <div>
-      <h1>Hello, {vendor?.name}</h1>
+      <h1>{greeting}, {vendor?.name}</h1>
       <p>Here is what needs your attention today.</p>
     </div>
+    {items.length > 0 && <a class="btn btn--sm sh-primary" href="/vendor/inventory?add=1"><Icon name="plus" size={16} /> Add product</a>}
   </div>
 
   {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
 
   {
     items.length === 0 ? (
-      <section class="sh-card">
+      <section class="sh-card hm-welcome">
         <h2>Welcome! Let's get you selling</h2>
-        <ol style="margin:0 0 14px;padding-left:20px;line-height:1.9">
-          <li><b>Add the products you sell</b> and how many you have.</li>
-          <li>When an order comes, you get an email and it shows under <b>Orders</b>.</li>
-          <li>Pack it, ship it, and press <b>Confirm shipment</b>.</li>
+        <ol class="hm-steps">
+          <li><span>1</span><div><b>Add the products you sell</b> and how many you have.</div></li>
+          <li><span>2</span><div>When an order comes, you get an email and it shows under <b>Orders</b>.</div></li>
+          <li><span>3</span><div>Pack it, ship it, and press <b>Confirm shipment</b>.</div></li>
         </ol>
-        <a class="btn sh-primary" href="/vendor/inventory?add=1">+ Add your first product</a>
+        <a class="btn sh-primary" href="/vendor/inventory?add=1"><Icon name="plus" size={18} /> Add your first product</a>
       </section>
     ) : (
-      <div class:list={['sh-banner', stale ? 'bad' : dueSoon ? '' : 'ok']}>
+      <div class:list={['sh-banner', 'hm-stock', stale ? 'bad' : dueSoon ? '' : 'ok']}>
+        <span class="hm-stock-ic" aria-hidden="true"><Icon name={stale ? 'alert' : dueSoon ? 'clock' : 'check'} size={20} /></span>
         <p>
           {stale
             ? `Your products are paused: stock not confirmed for ${src?.stale_hours} hours. Check your numbers and confirm.`
@@ -70,12 +77,37 @@ const fmtShipBy = (d: Date | null) => (d ? d.toLocaleString('en-IN', { timeZone:
     )
   }
 
-  <div class="sh-metrics">
-    <a class="sh-metric" href="/vendor/orders"><span>Orders to ship</span><b>{counts?.toShip ?? 0}</b><small>View orders →</small></a>
-    <a class:list={['sh-metric', counts?.late ? 'alert-red' : '']} href="/vendor/orders"><span>Late shipments</span><b>{counts?.late ?? 0}</b><small>Ship within 48 hours</small></a>
-    <a class="sh-metric" href="/vendor/orders?tab=shipped"><span>On the way</span><b>{counts?.inTransit ?? 0}</b><small>Shipped orders →</small></a>
-    <a class:list={['sh-metric', outOf.length ? 'alert-red' : '']} href="/vendor/inventory?view=out"><span>Out of stock</span><b>{outOf.length}</b><small>Restock →</small></a>
-    <a class="sh-metric" href="/vendor/inventory"><span>Your products</span><b>{items.length}</b><small>Manage inventory →</small></a>
+  <div class="hm-tiles">
+    <a class:list={['hm-tile', { hot: (counts?.toShip ?? 0) > 0 }]} href="/vendor/orders">
+      <span class="hm-ic hm-ic--amber"><Icon name="box" size={20} /></span>
+      <b>{counts?.toShip ?? 0}</b>
+      <span>Orders to ship</span>
+    </a>
+    <a class:list={['hm-tile', { bad: (counts?.late ?? 0) > 0 }]} href="/vendor/orders">
+      <span class="hm-ic hm-ic--red"><Icon name="clock" size={20} /></span>
+      <b>{counts?.late ?? 0}</b>
+      <span>Late shipments</span>
+    </a>
+    <a class="hm-tile" href="/vendor/orders?tab=shipped">
+      <span class="hm-ic hm-ic--violet"><Icon name="truck" size={20} /></span>
+      <b>{counts?.inTransit ?? 0}</b>
+      <span>On the way</span>
+    </a>
+    <a class:list={['hm-tile', { bad: outOf.length > 0 }]} href="/vendor/inventory?view=out">
+      <span class="hm-ic hm-ic--slate"><Icon name="layers" size={20} /></span>
+      <b>{outOf.length}</b>
+      <span>Out of stock</span>
+    </a>
+    <a class="hm-tile" href="/vendor/products">
+      <span class="hm-ic hm-ic--blue"><Icon name="tag" size={20} /></span>
+      <b>{items.length}</b>
+      <span>Your products</span>
+    </a>
+    <a class="hm-tile" href="/vendor/invoices?status=UNPAID">
+      <span class="hm-ic hm-ic--green"><Icon name="wallet" size={20} /></span>
+      <b class="hm-money">{inr(payouts?.unpaid ?? 0).replace(/\.00$/, '')}</b>
+      <span>Payout pending</span>
+    </a>
   </div>
 
   <div class="split-2">
@@ -86,23 +118,24 @@ const fmtShipBy = (d: Date | null) => (d ? d.toLocaleString('en-IN', { timeZone:
       </div>
       {
         toShip.length ? (
-          <ul class="sh-list">
+          <ul class="hm-orders">
             {toShip.map((o) => (
               <li>
-                <span>
-                  <a href={`/vendor/orders?q=${encodeURIComponent(o.ref)}`}><b>{o.ref}</b></a>
-                  <span class="sh-meta">
-                    {o.lines.map((l) => `${l.product_name} × ${l.qty}`).join(', ').slice(0, 90)}
+                <a href={`/vendor/orders?q=${encodeURIComponent(o.ref)}`}>
+                  <span class="hm-o-main">
+                    <b>{o.ref}</b>
+                    <span class="sh-meta">{o.lines.map((l) => `${l.product_name} × ${l.qty}`).join(', ').slice(0, 90)}</span>
                   </span>
-                </span>
-                <span class="small" style={o.late ? 'color:#b91c1c;font-weight:700;white-space:nowrap' : 'white-space:nowrap'}>
-                  {o.late ? 'Late' : 'Ship by'} {fmtShipBy(o.shipBy)}
-                </span>
+                  <span class:list={['hm-due', { late: o.late }]}>{o.late ? 'Late' : 'Ship by'} {fmtShipBy(o.shipBy)}</span>
+                </a>
               </li>
             ))}
           </ul>
         ) : (
-          <div class="sh-empty"><b>All caught up</b>New orders appear here and in your email.</div>
+          <div class="sh-empty">
+            <span class="hm-empty-ic" aria-hidden="true"><Icon name="check" size={24} /></span>
+            <b>All caught up</b>New orders appear here and in your email.
+          </div>
         )
       }
     </section>
@@ -123,10 +156,212 @@ const fmtShipBy = (d: Date | null) => (d ? d.toLocaleString('en-IN', { timeZone:
             ))}
           </ul>
         ) : (
-          <div class="sh-empty"><b>Stock looks good</b>No products are out of stock or running low.</div>
+          <div class="sh-empty">
+            <span class="hm-empty-ic" aria-hidden="true"><Icon name="layers" size={24} /></span>
+            <b>Stock looks good</b>No products are out of stock or running low.
+          </div>
         )
       }
       <p class="small muted" style="margin-top:10px">Last 30 days: {counts?.delivered30 ?? 0} orders delivered · {counts?.shipped7 ?? 0} shipped this week.</p>
     </section>
   </div>
 </Vendor>
+
+<style>
+  .hm-stock {
+    align-items: center;
+  }
+  .hm-stock p {
+    flex: 1 1 260px;
+  }
+  .hm-stock-ic {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: rgb(255 255 255 / 0.6);
+  }
+  .hm-tiles {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 1180px) {
+    .hm-tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 560px) {
+    .hm-tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+  }
+  .hm-tile {
+    display: grid;
+    gap: 2px;
+    padding: 14px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid var(--sh-line);
+    color: var(--ink);
+    text-decoration: none;
+    min-width: 0;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  }
+  .hm-tile:hover {
+    color: var(--ink);
+    border-color: #c5ccd6;
+    box-shadow: 0 8px 20px -14px rgb(11 23 36 / 0.4);
+    transform: translateY(-1px);
+  }
+  .hm-tile > b {
+    font-size: 1.6rem;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .hm-tile > b.hm-money {
+    font-size: 1.25rem;
+    line-height: 1.55;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hm-tile > span:last-child {
+    font-size: 13px;
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+  .hm-tile.hot {
+    border-color: #f2d48a;
+    background: #fffbeb;
+  }
+  .hm-tile.bad > b {
+    color: #b91c1c;
+  }
+  .hm-ic {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 6px;
+  }
+  .hm-ic--amber {
+    background: #fdf0c8;
+    color: #92400e;
+  }
+  .hm-ic--red {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+  .hm-ic--violet {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .hm-ic--slate {
+    background: #eef2f6;
+    color: #364657;
+  }
+  .hm-ic--blue {
+    background: #e8f1fc;
+    color: #0a5fc2;
+  }
+  .hm-ic--green {
+    background: #dcfce7;
+    color: #166534;
+  }
+  .hm-orders {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .hm-orders li + li {
+    border-top: 1px solid #eef1f4;
+  }
+  .hm-orders a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px;
+    color: var(--ink);
+    text-decoration: none;
+    border-radius: 8px;
+  }
+  .hm-orders a:hover {
+    background: #f6f8fa;
+  }
+  .hm-o-main {
+    display: grid;
+    min-width: 0;
+  }
+  .hm-due {
+    flex: none;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #eef2f6;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .hm-due.late {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+  @media (max-width: 480px) {
+    .hm-orders a {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+  }
+  .hm-empty-ic {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 10px;
+    background: #dcfce7;
+    color: #166534;
+  }
+  .hm-welcome {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+  }
+  .hm-welcome h2 {
+    margin: 0;
+  }
+  .hm-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .hm-steps li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .hm-steps li > span {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #0f1b2d;
+    color: #fbbf24;
+    font-weight: 800;
+    font-size: 13px;
+  }
+</style>

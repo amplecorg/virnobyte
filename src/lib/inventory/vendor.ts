@@ -114,11 +114,28 @@ export function setVendorPassword(sourceId: number, plainPassword: string) {
   db()?.prepare("UPDATE inv_sources SET password_hash = ? WHERE id = ? AND kind = 'vendor'").run(hashPassword(pw), sourceId);
 }
 
-export function authenticateVendor(
-  cookies: AstroCookies,
-  { identifier, password, slug }: { identifier: string; password: string; slug?: string },
-  secure: boolean,
-): { ok: true; vendor: VendorSession } | { ok: false; error: string } {
+/** A seller account as needed to send it a one-time code. */
+export interface VendorContact {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  slug: string;
+}
+
+/**
+ * Step 1 of Seller Hub sign-in: checks the ID / email (/ mobile on a vendor's own link) and password.
+ * Signs nobody in: the one-time code (step 2) does that through startVendorSession().
+ */
+export function checkVendorPassword({
+  identifier,
+  password,
+  slug,
+}: {
+  identifier: string;
+  password: string;
+  slug?: string;
+}): { ok: true; vendor: VendorContact } | { ok: false; error: string } {
   const idClean = String(identifier || '').trim().toLowerCase();
   const pw = String(password || '');
   if (!idClean || !pw) return { ok: false, error: 'Please enter both your login ID / email and password.' };
@@ -149,6 +166,15 @@ export function authenticateVendor(
         "SELECT id, name, email, phone, update_method, slug, password_hash FROM inv_sources WHERE (lower(slug) = ? OR (email != '' AND lower(email) = ?)) AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
       )
       .get(idClean, idClean) as any;
+    if (!row && /^\+?[\d\s-]{10,16}$/.test(idClean)) {
+      // A 10-digit mobile number also works as the sign-in ID.
+      const found = findVendorAccount(idClean);
+      if (found) {
+        row = d
+          .prepare('SELECT id, name, email, phone, update_method, slug, password_hash FROM inv_sources WHERE id = ?')
+          .get(found.id) as any;
+      }
+    }
   }
 
   if (!row) {
@@ -166,26 +192,109 @@ export function authenticateVendor(
       };
     }
   }
-  if (!row || !row.password_hash) {
-    return { ok: false, error: 'Invalid credentials or Seller Hub password not set yet.' };
-  }
-  if (!verifyPassword(pw, row.password_hash)) {
-    return { ok: false, error: 'Incorrect password. Please try again.' };
+  // One message for "no such seller", "no password yet" and "wrong password", so the form
+  // cannot be used to find out which IDs, emails or mobile numbers belong to sellers.
+  if (!row || !row.password_hash || !verifyPassword(pw, row.password_hash)) {
+    return { ok: false, error: 'Wrong Vendor ID / email / mobile or password. Never set a password? Use "Forgot password?".' };
   }
 
-  cookies.set(VENDOR_COOKIE, signVendorId(row.id), {
+  return { ok: true, vendor: { id: row.id, name: row.name, email: row.email || '', phone: row.phone || '', slug: row.slug } };
+}
+
+/** Step 2 of Seller Hub sign-in, after the one-time code checks out: sets the portal cookie. */
+export function startVendorSession(cookies: AstroCookies, vendorId: number, secure: boolean): VendorContact | undefined {
+  const v = vendorContact(vendorId);
+  if (!v) return undefined;
+  cookies.set(VENDOR_COOKIE, signVendorId(v.id), {
     path: '/vendor',
     httpOnly: true,
     sameSite: 'lax',
     secure,
     maxAge: COOKIE_DAYS * 86400,
   });
-  d.prepare("UPDATE inv_sources SET portal_last_seen = datetime('now') WHERE id = ?").run(row.id);
-  return {
-    ok: true,
-    vendor: { id: row.id, name: row.name, email: row.email, update_method: row.update_method, slug: row.slug },
-  };
+  db()?.prepare("UPDATE inv_sources SET portal_last_seen = datetime('now') WHERE id = ?").run(v.id);
+  return v;
 }
+
+/** An approved, switched-on seller account (the only kind that may sign in). */
+export function vendorContact(vendorId: number): VendorContact | undefined {
+  const row = db()
+    ?.prepare(
+      "SELECT id, name, email, phone, slug FROM inv_sources WHERE id = ? AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
+    )
+    .get(vendorId) as VendorContact | undefined;
+  return row ? { ...row, email: row.email || '', phone: row.phone || '' } : undefined;
+}
+
+/** Finds a seller by Vendor ID, email or 10-digit mobile (for "Forgot password"). */
+export function findVendorAccount(identifier: string): VendorContact | undefined {
+  const id = String(identifier || '').trim().toLowerCase();
+  if (!id) return undefined;
+  const digits = id.replace(/\D/g, '');
+  const mobile = digits.length >= 10 ? digits.slice(-10) : '';
+  const d = db();
+  if (!d) return undefined;
+  const rows = d
+    .prepare(
+      `SELECT id, slug, email, phone FROM inv_sources
+       WHERE kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'`,
+    )
+    .all() as { id: number; slug: string; email: string; phone: string }[];
+  const hit =
+    rows.find((r) => String(r.slug || '').toLowerCase() === id) ??
+    rows.find((r) => r.email && r.email.toLowerCase() === id) ??
+    (mobile ? rows.find((r) => String(r.phone || '').replace(/\D/g, '').slice(-10) === mobile) : undefined);
+  return hit ? vendorContact(hit.id) : undefined;
+}
+
+/* ---------------------- Password reset by one-time code ---------------------- */
+
+const RESET_MINUTES = 15;
+
+const resetSig = (id: number, exp: number, pwHash: string) =>
+  createHmac('sha256', cookieSecret()).update(`vendor-reset:${id}:${exp}:${pwHash}`).digest('base64url');
+
+/**
+ * After the reset code checks out: a short-lived token for the "new password" form.
+ * It is tied to the current password, so it stops working once the password changes.
+ */
+export function vendorResetToken(vendorId: number): string {
+  const row = db()?.prepare("SELECT password_hash FROM inv_sources WHERE id = ? AND kind = 'vendor'").get(vendorId) as
+    | { password_hash: string }
+    | undefined;
+  const exp = Math.floor(Date.now() / 1000) + RESET_MINUTES * 60;
+  return `${vendorId}.${exp}.${resetSig(vendorId, exp, row?.password_hash || '')}`;
+}
+
+function vendorFromResetToken(token: string): VendorContact | undefined {
+  const [idS, expS, sig] = String(token || '').split('.');
+  const id = Number(idS);
+  const exp = Number(expS);
+  if (!Number.isInteger(id) || !Number.isInteger(exp) || !sig || exp < Date.now() / 1000) return undefined;
+  const row = db()?.prepare("SELECT password_hash FROM inv_sources WHERE id = ? AND kind = 'vendor'").get(id) as
+    | { password_hash: string }
+    | undefined;
+  if (!row) return undefined;
+  const a = Buffer.from(sig);
+  const b = Buffer.from(resetSig(id, exp, row.password_hash || ''));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return undefined;
+  return vendorContact(id);
+}
+
+/** Sets a new password with a token from vendorResetToken(). */
+export function resetVendorPassword(
+  token: string,
+  password: string,
+  confirm: string,
+): { ok: true; vendor: VendorContact } | { ok: false; error: string; expired?: boolean } {
+  const v = vendorFromResetToken(token);
+  if (!v) return { ok: false, expired: true, error: 'This reset session has expired. Please ask for a new code.' };
+  if (String(password).length < 8) return { ok: false, error: 'Choose a password of at least 8 characters.' };
+  if (password !== confirm) return { ok: false, error: 'The two passwords do not match.' };
+  db()?.prepare("UPDATE inv_sources SET password_hash = ? WHERE id = ? AND kind = 'vendor'").run(hashPassword(password), v.id);
+  return { ok: true, vendor: v };
+}
+
 
 export function issuePortalToken(sourceId: number): string {
   const token = randomBytes(32).toString('base64url');
@@ -233,41 +342,18 @@ export function vendorByToken(token: string | undefined | null): VendorSession |
     .get(hash(token)) as VendorSession | undefined;
 }
 
-export function signInVendorBySlug(cookies: AstroCookies, slug: string, secure: boolean): VendorSession | undefined {
-  const v = vendorBySlug(slug);
-  if (!v) return undefined;
-  cookies.set(VENDOR_COOKIE, signVendorId(v.id), {
-    path: '/vendor',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure,
-    maxAge: COOKIE_DAYS * 86400,
-  });
-  db()?.prepare("UPDATE inv_sources SET portal_last_seen = datetime('now') WHERE id = ?").run(v.id);
-  return v;
-}
-
-export function signInVendor(cookies: AstroCookies, token: string, secure: boolean): VendorSession | undefined {
-  const v = vendorByToken(token);
-  if (!v) return undefined;
-  cookies.set(VENDOR_COOKIE, token, { path: '/vendor', httpOnly: true, sameSite: 'lax', secure, maxAge: COOKIE_DAYS * 86400 });
-  return v;
-}
-
 export function vendorFromCookies(cookies: AstroCookies): VendorSession | undefined {
   const raw = cookies.get(VENDOR_COOKIE)?.value;
   if (!raw) return undefined;
+  // Only a signed session (set after the one-time code) counts. Older cookies that held the raw
+  // portal-link token no longer sign anyone in: those sellers sign in again with a code.
   const signedId = verifyVendorCookie(raw);
-  let v: VendorSession | undefined;
-  if (signedId) {
-    v = db()
-      ?.prepare(
-        "SELECT id, name, email, update_method, slug FROM inv_sources WHERE id = ? AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
-      )
-      .get(signedId) as VendorSession | undefined;
-  } else {
-    v = vendorByToken(raw);
-  }
+  if (!signedId) return undefined;
+  const v = db()
+    ?.prepare(
+      "SELECT id, name, email, update_method, slug FROM inv_sources WHERE id = ? AND kind = 'vendor' AND active = 1 AND portal_token_hash != 'REVOKED'",
+    )
+    .get(signedId) as VendorSession | undefined;
   if (v) db()?.prepare("UPDATE inv_sources SET portal_last_seen = datetime('now') WHERE id = ?").run(v.id);
   return v;
 }
@@ -339,12 +425,24 @@ export function cleanApplication(raw: Record<string, unknown>): SellerApplicatio
   return a;
 }
 
-/** Creates a pending (switched-off) vendor from an application. Admin approval turns it on. */
-export function registerSeller(a: SellerApplication): { id: number; slug: string } {
+/** True when a seller account (any status) already uses this email. */
+export function sellerEmailTaken(email: string): boolean {
+  return !!db()
+    ?.prepare("SELECT id FROM inv_sources WHERE kind = 'vendor' AND email != '' AND lower(email) = ?")
+    .get(String(email).trim().toLowerCase());
+}
+
+/**
+ * Creates a pending (switched-off) vendor from an application. Admin approval turns it on.
+ * `passwordHash` is given when the application waited for its one-time code (the plain password is not kept).
+ */
+export function registerSeller(
+  a: Omit<SellerApplication, 'password'> & { password?: string },
+  passwordHash?: string,
+): { id: number; slug: string } {
   const d = db();
   if (!d) throw new Error('Registration is unavailable right now. Please try again later.');
-  const dup = d.prepare("SELECT id FROM inv_sources WHERE kind = 'vendor' AND email != '' AND lower(email) = ?").get(a.email);
-  if (dup) throw new Error('A seller account with this email already exists. Sign in instead, or contact support.');
+  if (sellerEmailTaken(a.email)) throw new Error('A seller account with this email already exists. Sign in instead, or contact support.');
   const slug = generateVendorSlug(a.name);
   const res = d
     .prepare(
@@ -355,7 +453,7 @@ export function registerSeller(a: SellerApplication): { id: number; slug: string
     .run(
       a.name, slug, a.contact_name, a.phone, a.email, a.city,
       a.legal_name, a.gstin, a.pan, a.address, a.state, a.pincode, a.bank_name, a.bank_account, a.bank_ifsc, a.upi_id,
-      hashPassword(a.password),
+      passwordHash || hashPassword(String(a.password ?? '')),
     );
   return { id: Number(res.lastInsertRowid), slug };
 }

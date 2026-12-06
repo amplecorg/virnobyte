@@ -62,8 +62,8 @@ const tabLink = (k: string) => `/vendor/orders?tab=${k}`;
       <p>Ship within 48 hours of an order arriving, then press Confirm shipment and add the courier and tracking number.</p>
     </div>
     <div class="btn-row">
-      <a class="btn btn--sm btn--ghost" href={`/api/vendor/export/orders?tab=${encodeURIComponent(tab)}${q ? `&q=${encodeURIComponent(q)}` : ''}`} download>Download Excel (this view)</a>
-      <a class="btn btn--sm sh-primary" href="/api/vendor/export/orders?tab=all" download>Download all orders (Excel)</a>
+      <a class="btn btn--sm btn--ghost" href={`/vendor/api/export/orders?tab=${encodeURIComponent(tab)}${q ? `&q=${encodeURIComponent(q)}` : ''}`} download>Download Excel (this view)</a>
+      <a class="btn btn--sm sh-primary" href="/vendor/api/export/orders?tab=all" download>Download all orders (Excel)</a>
     </div>
   </div>
 

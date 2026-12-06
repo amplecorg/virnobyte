@@ -1,11 +1,20 @@
 ---
+/**
+ * Public "Sell on Virnobyte" sign-up.
+ * 1. The application form  →  2. a 6-digit code by SMS / Gmail confirms the mobile / email  →  3. saved as a pending
+ * seller, which an admin approves in Admin → Vendors. The plain password is never stored: only its hash waits with the code.
+ */
 import Vendor from '@/layouts/Vendor.astro';
+import AuthShell from '@/components/AuthShell.astro';
 import Field from '@/components/Field.astro';
-import { rateLimit } from '@/lib/auth';
-import { cleanApplication, registerSeller, vendorFromCookies } from '@/lib/inventory/vendor';
+import Icon from '@/components/Icon.astro';
+import OtpEntry from '@/components/OtpEntry.astro';
+import { clearAuthOtpPayload, pendingAuthOtpPayload, rateLimit, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
+import { hashPassword } from '@/lib/password';
+import { validateEmailStrict, validateIndianPhone } from '@/lib/validation';
+import { cleanApplication, registerSeller, sellerEmailTaken, vendorFromCookies, type SellerApplication } from '@/lib/inventory/vendor';
 import { mailApplicationReceived } from '@/lib/inventory/marketplace-mail';
 
-/** Public "Sell on Virnobyte" sign-up. Creates a pending seller; an admin approves it in Admin → Vendors. */
 if (vendorFromCookies(Astro.cookies)) return Astro.redirect('/vendor', 303);
 
 const STATES = [
@@ -15,29 +24,103 @@ const STATES = [
   'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi',
   'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry',
 ];
+type Pending = { app: Omit<SellerApplication, 'password'>; passwordHash: string };
 
+let step: 'form' | 'otp' | 'done' = 'form';
 let error = '';
+let info = '';
 let done: { name: string; email: string } | null = null;
 let v: Record<string, string> = {};
+let channel: OtpChannel = 'sms';
+let email = '';
+let sentTo = '';
+let devCode: string | undefined;
+let resendIn = 0;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  v = Object.fromEntries([...f.entries()].filter(([, x]) => typeof x === 'string')) as Record<string, string>;
-  if (String(f.get('website') ?? '')) {
-    // Honeypot filled in: a bot. Pretend success.
-    done = { name: v.name ?? '', email: v.email ?? '' };
-  } else if (!rateLimit(`vendor-register:${Astro.clientAddress}`, 5, 60 * 60_000)) {
-    error = 'Too many applications from this connection. Please try again in an hour.';
-  } else if (f.get('agree') !== 'on') {
-    error = 'Please accept the seller terms to continue.';
+  const action = String(f.get('action') ?? 'apply');
+  const rawCh = f.get('otpChannel');
+  channel = rawCh === 'email' || rawCh === 'both' ? rawCh : 'sms';
+  email = String(f.get('email') ?? '').trim().toLowerCase();
+
+  if (action === 'verify') {
+    step = 'otp';
+    sentTo = String(f.get('sentTo') ?? '') || email;
+    if (!rateLimit(`vendor-register-otp:${Astro.clientAddress}`, 15, 15 * 60_000)) {
+      error = 'Too many attempts. Wait 15 minutes and try again.';
+    } else {
+      const check = verifyAuthOtp<Pending>('vendor_register', email, String(f.get('otp') ?? ''));
+      if (!check.ok || !check.payload?.app || !check.payload.passwordHash) {
+        error = check.error || 'Invalid or expired code.';
+      } else {
+        try {
+          const app = check.payload.app;
+          const { id } = registerSeller(app, check.payload.passwordHash);
+          clearAuthOtpPayload('vendor_register', email);
+          mailApplicationReceived({ id, name: app.name, contact_name: app.contact_name, email: app.email, phone: app.phone, city: app.city, gstin: app.gstin });
+          step = 'done';
+          done = { name: app.name, email: app.email };
+        } catch (e: any) {
+          step = 'form';
+          error = e.message;
+        }
+      }
+    }
+  } else if (action === 'resend') {
+    step = 'otp';
+    sentTo = String(f.get('sentTo') ?? '') || email;
+    const r = await sendAuthOtp({ purpose: 'vendor_register', email, channel, resend: true });
+    if (r.ok) {
+      info = 'A new 6-digit code has been sent.';
+      sentTo = r.sentTo || sentTo;
+      devCode = r.devCode;
+      resendIn = 60;
+    } else error = r.error || 'Could not send a new code.';
+  } else if (action === 'edit') {
+    // Back to the form with what was typed (the password has to be entered again).
+    const p = pendingAuthOtpPayload<Pending>('vendor_register', email);
+    if (p?.app) v = Object.fromEntries(Object.entries(p.app).map(([k, x]) => [k, String(x ?? '')]));
+    else v = { email };
   } else {
-    try {
-      const app = cleanApplication(v);
-      const { id } = registerSeller(app);
-      mailApplicationReceived({ id, name: app.name, contact_name: app.contact_name, email: app.email, phone: app.phone, city: app.city, gstin: app.gstin });
-      done = { name: app.name, email: app.email };
-    } catch (e: any) {
-      error = e.message;
+    v = Object.fromEntries([...f.entries()].filter(([, x]) => typeof x === 'string')) as Record<string, string>;
+    if (String(f.get('website') ?? '')) {
+      // Honeypot filled in: a bot. Pretend success.
+      step = 'done';
+      done = { name: v.name ?? '', email: v.email ?? '' };
+    } else if (!rateLimit(`vendor-register:${Astro.clientAddress}`, 5, 60 * 60_000)) {
+      error = 'Too many applications from this connection. Please try again in an hour.';
+    } else if (f.get('agree') !== 'on') {
+      error = 'Please accept the seller terms to continue.';
+    } else {
+      try {
+        const app = cleanApplication(v);
+        // Same strict checks as customer sign-up: real Indian mobile, real email domain.
+        const phoneCheck = validateIndianPhone(app.phone);
+        if (!phoneCheck.ok) throw new Error(phoneCheck.error);
+        app.phone = phoneCheck.phone;
+        const emailCheck = await validateEmailStrict(app.email, true);
+        if (!emailCheck.ok) throw new Error(emailCheck.error);
+        app.email = emailCheck.email;
+        if (sellerEmailTaken(app.email)) throw new Error('A seller account with this email already exists. Sign in instead, or contact support.');
+        const { password, ...rest } = app;
+        const r = await sendAuthOtp({
+          purpose: 'vendor_register',
+          email: app.email,
+          phone: app.phone,
+          name: app.contact_name,
+          channel,
+          payload: { app: rest, passwordHash: hashPassword(password) } satisfies Pending,
+        });
+        if (!r.ok) throw new Error(r.error || 'Could not send the verification code. Please try again.');
+        step = 'otp';
+        email = app.email;
+        sentTo = r.sentTo || app.email;
+        devCode = r.devCode;
+        resendIn = 60;
+      } catch (e: any) {
+        error = e.message;
+      }
     }
   }
 }
@@ -46,88 +129,317 @@ delete v.password2;
 
 Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
 Astro.response.headers.set('Cache-Control', 'private, no-store');
+const STEPS = [
+  { icon: 'briefcase', title: 'Apply', text: 'Business, address & tax details' },
+  { icon: 'shield', title: 'Get approved', text: 'Usually within 1–2 working days' },
+  { icon: 'tag', title: 'List products', text: 'Set your stock and price' },
+  { icon: 'wallet', title: 'Ship & get paid', text: 'Supply invoice issued on delivery' },
+] as const;
 ---
 
-<Vendor title="Become a seller" isLoginPage>
+<Vendor title="Become a seller" isLoginPage publicAction={{ href: '/vendor/login', label: 'Sign in' }}>
   {
-    done ? (
-      <section class="sh-card" style="max-width:620px;margin:32px auto;text-align:center;padding:32px">
-        <div style="font-size:42px;line-height:1">✅</div>
-        <h1 style="font-size:1.4rem;margin:12px 0 8px">Application received</h1>
-        <p>
-          Thank you! <b>{done.name}</b> is now under review. We will email <b>{done.email}</b> within 1–2 working days once your
-          Seller Hub account is approved.
-        </p>
-        <p class="small muted" style="margin-top:14px">After approval, sign in at <a href="/vendor/login">/vendor/login</a> with your email and password.</p>
-      </section>
-    ) : (
-      <div style="max-width:860px;margin:24px auto">
-        <div class="sh-head">
-          <div>
-            <h1>Sell on Virnobyte</h1>
-            <p>Reach business and home customers across India. List your products, we bring the orders — you pack and ship.</p>
-          </div>
-          <a class="btn btn--sm btn--ghost" href="/vendor/login">Already a seller? Sign in</a>
+    step === 'done' && done ? (
+      <AuthShell kicker="Seller Hub" brandHeading="Welcome aboard." perks={STEPS} brandFoot="Approved sellers only · Secure sign in" heading="Application received">
+        <div class="rg-done">
+          <span class="rg-done-ic" aria-hidden="true"><Icon name="check" size={30} /></span>
+          <p><strong>{done.name}</strong> is now under review. We will email <strong>{done.email}</strong> as soon as your Seller Hub account is switched on, usually within 1–2 working days.</p>
+          <a class="btn btn--block sh-primary" href="/vendor/login">Go to Seller Hub sign in</a>
         </div>
-
-        <div class="sh-metrics" style="margin-bottom:18px">
-          <div class="sh-metric"><span>Step 1</span><b style="font-size:1.05rem">Apply</b><small>Business &amp; tax details</small></div>
-          <div class="sh-metric"><span>Step 2</span><b style="font-size:1.05rem">Get approved</b><small>Usually 1–2 working days</small></div>
-          <div class="sh-metric"><span>Step 3</span><b style="font-size:1.05rem">List products</b><small>Set stock and your price</small></div>
-          <div class="sh-metric"><span>Step 4</span><b style="font-size:1.05rem">Ship &amp; get paid</b><small>Invoice issued on delivery</small></div>
-        </div>
-
-        {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
-
-        <form method="post" class="sh-card" novalidate={false}>
-          <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px" />
-          <h2>Business details</h2>
-          <div class="form-grid">
-            <Field label="Store / brand name" name="name" required value={v.name} hint="Shown to Virnobyte staff and on your invoices" />
-            <Field label="Registered legal name" name="legal_name" value={v.legal_name} hint="As on GST / PAN (if different)" />
-            <Field label="Contact person" name="contact_name" required value={v.contact_name} autocomplete="name" />
-            <Field label="Mobile number" name="phone" type="tel" required value={v.phone} autocomplete="tel" inputmode="tel" />
-            <Field label="Email" name="email" type="email" required value={v.email} autocomplete="email" hint="You will sign in with this" />
-          </div>
-
-          <h2 style="margin-top:18px">Pickup address</h2>
-          <div class="form-grid">
-            <Field label="Address" name="address" required value={v.address} autocomplete="street-address" class="span-2" />
-            <Field label="City" name="city" required value={v.city} autocomplete="address-level2" />
-            <Field label="State" name="state" type="select" required value={v.state || 'Maharashtra'} options={STATES} />
-            <Field label="Pincode" name="pincode" required value={v.pincode} inputmode="numeric" pattern="\d{6}" autocomplete="postal-code" />
-          </div>
-
-          <h2 style="margin-top:18px">Tax details</h2>
-          <div class="form-grid">
-            <Field label="GSTIN" name="gstin" value={v.gstin} placeholder="27ABCDE1234F1Z5" hint="Required for GST invoices. Leave blank only if you are not GST-registered." />
-            <Field label="PAN" name="pan" value={v.pan} placeholder="ABCDE1234F" hint="Required if you have no GSTIN" />
-          </div>
-
-          <h2 style="margin-top:18px">Payout details <span class="small muted" style="font-weight:400">(optional now, needed before your first payout)</span></h2>
-          <div class="form-grid">
-            <Field label="Account holder / bank name" name="bank_name" value={v.bank_name} />
-            <Field label="Account number" name="bank_account" value={v.bank_account} inputmode="numeric" autocomplete="off" />
-            <Field label="IFSC" name="bank_ifsc" value={v.bank_ifsc} placeholder="HDFC0001234" autocomplete="off" />
-            <Field label="UPI ID" name="upi_id" value={v.upi_id} placeholder="name@bank" autocomplete="off" />
-          </div>
-
-          <h2 style="margin-top:18px">Seller Hub password</h2>
-          <div class="form-grid">
-            <Field label="Password" name="password" type="password" required minlength={8} autocomplete="new-password" hint="At least 8 characters" />
-            <Field label="Confirm password" name="password2" type="password" required minlength={8} autocomplete="new-password" />
-          </div>
-
-          <label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px">
-            <input type="checkbox" name="agree" required style="margin-top:3px" />
-            <span>
-              I confirm these details are correct and agree to ship orders within 48 hours, keep my stock up to date, and follow the
-              <a href="/terms-and-conditions" target="_blank" rel="noopener">Virnobyte terms</a>.
-            </span>
-          </label>
-          <button class="btn sh-primary" type="submit">Submit application</button>
+      </AuthShell>
+    ) : step === 'otp' ? (
+      <AuthShell kicker="Seller Hub" brandHeading="One last step." perks={STEPS} brandFoot="Approved sellers only · Secure sign in" heading="Confirm your contact details">
+        {info && <p class="alert alert--ok" role="status">{info}</p>}
+        <OtpEntry
+          title="Enter the verification code"
+          sentTo={sentTo}
+          name="otp"
+          submitLabel="Verify & submit application"
+          hidden={{ action: 'verify', email, sentTo, otpChannel: channel }}
+          resend={{ action: 'resend', email, sentTo }}
+          channel={channel}
+          resendIn={resendIn}
+          error={error}
+          devCode={devCode}
+        />
+        <form method="post" class="rg-edit">
+          <input type="hidden" name="action" value="edit" />
+          <input type="hidden" name="email" value={email} />
+          <span>Need to change something?</span>
+          <button type="submit" class="sh-linkbtn">Edit application</button>
         </form>
+      </AuthShell>
+    ) : (
+      <div class="rg">
+        <section class="rg-hero">
+          <div class="rg-hero-txt">
+            <span class="rg-kicker">Sell on Virnobyte</span>
+            <h1>Reach business and home customers across India.</h1>
+            <p>List your products, we bring the orders. You pack and ship.</p>
+          </div>
+          <ol class="rg-steps">
+            {STEPS.map((s, i) => (
+              <li>
+                <span class="rg-step-ic"><Icon name={s.icon} size={20} /></span>
+                <span><small>Step {i + 1}</small><strong>{s.title}</strong><em>{s.text}</em></span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {error && <p class="alert alert--error" role="alert">{error}</p>}
+
+        <form method="post" class="rg-form">
+          <input type="hidden" name="action" value="apply" />
+          <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp" />
+
+          <section class="sh-card rg-sec">
+            <h2><span>1</span> Business details</h2>
+            <div class="form-grid">
+              <Field label="Store / brand name" name="name" required value={v.name} hint="Shown to Virnobyte staff and on your invoices" class="half" />
+              <Field label="Registered legal name" name="legal_name" value={v.legal_name} hint="As on GST / PAN (if different)" class="half" />
+              <Field label="Contact person" name="contact_name" required value={v.contact_name} autocomplete="name" class="half" />
+              <Field label="Mobile number" name="phone" type="tel" required value={v.phone} autocomplete="tel-national" inputmode="numeric" prefix="+91" placeholder="10-digit mobile" class="half" />
+              <Field label="Email" name="email" type="email" required value={v.email} autocomplete="email" hint="You can sign in with this" />
+            </div>
+          </section>
+
+          <section class="sh-card rg-sec">
+            <h2><span>2</span> Pickup address</h2>
+            <div class="form-grid">
+              <Field label="Address" name="address" required value={v.address} autocomplete="street-address" />
+              <Field label="City" name="city" required value={v.city} autocomplete="address-level2" class="half" />
+              <Field label="State" name="state" type="select" required value={v.state || 'Maharashtra'} options={STATES} class="half" />
+              <Field label="Pincode" name="pincode" required value={v.pincode} inputmode="numeric" pattern="\d{6}" autocomplete="postal-code" class="half" />
+            </div>
+          </section>
+
+          <section class="sh-card rg-sec">
+            <h2><span>3</span> Tax details</h2>
+            <div class="form-grid">
+              <Field label="GSTIN" name="gstin" value={v.gstin} placeholder="27ABCDE1234F1Z5" hint="Leave blank only if you are not GST-registered." class="half" />
+              <Field label="PAN" name="pan" value={v.pan} placeholder="ABCDE1234F" hint="Required if you have no GSTIN" class="half" />
+            </div>
+          </section>
+
+          <section class="sh-card rg-sec">
+            <h2><span>4</span> Payout details <small>Optional now, needed before your first payout</small></h2>
+            <div class="form-grid">
+              <Field label="Account holder / bank name" name="bank_name" value={v.bank_name} class="half" />
+              <Field label="Account number" name="bank_account" value={v.bank_account} inputmode="numeric" autocomplete="off" class="half" />
+              <Field label="IFSC" name="bank_ifsc" value={v.bank_ifsc} placeholder="HDFC0001234" autocomplete="off" class="half" />
+              <Field label="UPI ID" name="upi_id" value={v.upi_id} placeholder="name@bank" autocomplete="off" class="half" />
+            </div>
+          </section>
+
+          <section class="sh-card rg-sec">
+            <h2><span>5</span> Password &amp; verification</h2>
+            <div class="form-grid">
+              <Field label="Password" name="password" type="password" required minlength={8} autocomplete="new-password" hint="At least 8 characters" class="half" />
+              <Field label="Confirm password" name="password2" type="password" required minlength={8} autocomplete="new-password" class="half" />
+            </div>
+            <fieldset class="otp-channel rg-channel">
+              <legend class="otp-channel-label">Verify your mobile / email with a code sent by</legend>
+              <div class="otp-channel-grid">
+                <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={channel === 'sms'} /> SMS</label>
+                <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={channel === 'email'} /> Gmail</label>
+                <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={channel === 'both'} /> Both</label>
+              </div>
+            </fieldset>
+            <label class="rg-agree">
+              <input type="checkbox" name="agree" required />
+              <span>
+                I confirm these details are correct and agree to ship orders within 48 hours, keep my stock up to date, and follow the
+                <a href="/terms-and-conditions" target="_blank" rel="noopener">Virnobyte terms</a>.
+              </span>
+            </label>
+            <button class="btn sh-primary rg-submit" type="submit">Continue to verification <Icon name="arrow" size={18} /></button>
+          </section>
+        </form>
+        <p class="rg-signin">Already a seller? <a href="/vendor/login">Sign in to Seller Hub</a></p>
       </div>
     )
   }
 </Vendor>
+
+<style>
+  .rg {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) 48px;
+    display: grid;
+    gap: 16px;
+  }
+  .rg-hero {
+    display: grid;
+    gap: 20px;
+    padding: clamp(20px, 4vw, 32px);
+    border-radius: 20px;
+    background:
+      radial-gradient(600px 200px at 100% 0%, rgb(251 191 36 / 0.22), transparent 70%),
+      linear-gradient(150deg, #0f1b2d 0%, #16263d 60%, #24344f 100%);
+    color: #fff;
+  }
+  .rg-kicker {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgb(251 191 36 / 0.12);
+    border: 1px solid rgb(251 191 36 / 0.35);
+    color: #fbbf24;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .rg-hero h1 {
+    margin: 10px 0 6px;
+    color: #fff;
+    font-size: clamp(1.4rem, 1.1rem + 1.6vw, 2.1rem);
+    line-height: 1.2;
+  }
+  .rg-hero p {
+    color: rgb(255 255 255 / 0.8);
+  }
+  .rg-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 760px) {
+    .rg-steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .rg-steps li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.06);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    min-width: 0;
+  }
+  .rg-step-ic {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: rgb(251 191 36 / 0.15);
+    color: #fbbf24;
+  }
+  .rg-steps li > span:last-child {
+    display: grid;
+    min-width: 0;
+  }
+  .rg-steps small {
+    font-size: 0.7rem;
+    color: rgb(255 255 255 / 0.6);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .rg-steps strong {
+    font-size: 0.92rem;
+  }
+  .rg-steps em {
+    font-style: normal;
+    font-size: 0.78rem;
+    color: rgb(255 255 255 / 0.72);
+    line-height: 1.35;
+  }
+  .rg-form {
+    display: grid;
+    gap: 14px;
+  }
+  .rg-sec {
+    margin: 0;
+    display: grid;
+    gap: 16px;
+  }
+  .rg-sec h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0;
+    font-size: 1.08rem;
+  }
+  .rg-sec h2 > span {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #0f1b2d;
+    color: #fbbf24;
+    font-size: 0.82rem;
+  }
+  .rg-sec h2 small {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .rg-channel {
+    max-width: 460px;
+  }
+  .rg-agree {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 0.9rem;
+    color: var(--ink-2);
+  }
+  .rg-agree input {
+    margin-top: 3px;
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .rg-submit {
+    justify-self: start;
+    min-height: 48px;
+  }
+  @media (max-width: 560px) {
+    .rg-submit {
+      justify-self: stretch;
+    }
+  }
+  .rg-signin {
+    text-align: center;
+    color: var(--ink-2);
+  }
+  .rg-signin a {
+    font-weight: 700;
+  }
+  .rg-edit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    align-items: center;
+    font-size: 0.88rem;
+    color: var(--ink-3);
+  }
+  .rg-done {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  .rg-done-ic {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #dcfce7;
+    color: var(--ok);
+  }
+</style>

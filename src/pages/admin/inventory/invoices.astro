@@ -4,7 +4,7 @@ import InventoryNav from '@/components/admin/InventoryNav.astro';
 import SupplyInvoice from '@/components/vendor/SupplyInvoice.astro';
 import { all } from '@/lib/db';
 import { when } from '@/lib/inventory/format';
-import { inr, setPayout, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
+import { PAYOUT_METHODS, inr, payoutLabel, payoutMethod, setPayout, vendorInvoice, vendorInvoices } from '@/lib/inventory/invoices';
 
 /** Admin → Inventory → Vendor invoices: supply invoices issued on delivery, and payouts to vendors. */
 const sp = Astro.url.searchParams;
@@ -14,12 +14,27 @@ const status = sp.get('status') ?? 'UNPAID';
 const q = sp.get('q')?.trim() ?? '';
 
 let flash = '';
+let flashErr = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  const ids = f.getAll('ids').map(Number).filter(Boolean);
-  const paid = f.get('_action') === 'paid';
-  for (const i of ids) setPayout(i, paid, String(f.get('payout_ref') ?? ''));
-  if (ids.length) flash = `${ids.length} invoice${ids.length === 1 ? '' : 's'} marked as ${paid ? 'paid' : 'unpaid'}.`;
+  const action = String(f.get('_action') ?? '');
+  const ref = String(f.get('payout_ref') ?? '');
+  // "Paid in cash" on one invoice (row button or the single-invoice view).
+  const cashId = action.startsWith('cash:') ? Number(action.slice(5)) || 0 : 0;
+  if (cashId) {
+    const inv = vendorInvoice(cashId);
+    if (inv && inv.payout_status !== 'PAID' && setPayout(cashId, true, ref, 'cash')) {
+      flash = `${inv.invoice_no} marked as paid in cash (${inr(inv.total)} to ${inv.seller.name || 'the seller'}).`;
+    } else flashErr = inv ? `${inv.invoice_no} is already marked as paid.` : 'Invoice not found.';
+  } else if (action === 'paid' || action === 'unpaid') {
+    const ids = f.getAll('ids').map(Number).filter(Boolean);
+    const paid = action === 'paid';
+    const method = paid ? payoutMethod(f.get('payout_method')) : '';
+    let n = 0;
+    for (const i of ids) if (setPayout(i, paid, paid ? ref : '', method)) n++;
+    if (n) flash = `${n} invoice${n === 1 ? '' : 's'} marked as ${paid ? (method === 'cash' ? 'paid in cash' : 'paid') : 'unpaid'}.`;
+    else flashErr = 'Select at least one invoice first.';
+  }
 }
 
 const one = id ? vendorInvoice(id) : undefined;
@@ -44,12 +59,56 @@ const total = rows.reduce((a, r) => a + r.total, 0);
     </div>
     <InventoryNav active="invoices" />
     {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
+    {flashErr && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{flashErr}</p>}
 
     {
       id ? (
         one ? (
           <>
             <p class="no-print" style="margin-bottom:12px"><a href="/admin/inventory/invoices">← All vendor invoices</a></p>
+            <section class="card no-print payout-card">
+              <div class="payout-head">
+                <div>
+                  <h2>Seller payout</h2>
+                  <p class="muted small">
+                    {inr(one.total)} owed to {one.seller.name || 'the seller'} for order {one.order_ref}.
+                  </p>
+                </div>
+                <span class:list={['pill', one.payout_status === 'PAID' ? 'active' : 'pending']}>
+                  {payoutLabel(one)}{one.payout_status === 'PAID' ? ` · ${when(one.paid_at)}` : ''}
+                </span>
+              </div>
+              {one.payout_status === 'PAID' ? (
+                <>
+                  {one.payout_ref && <p class="small">Reference / note: <b>{one.payout_ref}</b></p>}
+                  <form method="post" data-confirm={`Mark ${one.invoice_no} as unpaid again? The seller will see it as pending.`}>
+                    <input type="hidden" name="ids" value={one.id} />
+                    <button class="btn btn--ghost btn--sm" type="submit" name="_action" value="unpaid">Mark unpaid</button>
+                  </form>
+                </>
+              ) : (
+                <div class="payout-actions">
+                  <form method="post" class="payout-opt" data-confirm={`Confirm you paid ${inr(one.total)} in cash to ${one.seller.name || 'the seller'} for ${one.invoice_no}?`}>
+                    <h3>Paid in cash</h3>
+                    <div class="field">
+                      <label for="cash-note">Note (optional)</label>
+                      <input id="cash-note" name="payout_ref" maxlength="120" placeholder="e.g. Handed over at store, receipt #12" />
+                    </div>
+                    <button class="btn" type="submit" name="_action" value={`cash:${one.id}`}>Mark paid in cash</button>
+                  </form>
+                  <form method="post" class="payout-opt">
+                    <input type="hidden" name="ids" value={one.id} />
+                    <input type="hidden" name="payout_method" value="bank" />
+                    <h3>Paid by bank / UPI</h3>
+                    <div class="field">
+                      <label for="bank-ref">UTR / UPI reference</label>
+                      <input id="bank-ref" name="payout_ref" maxlength="120" placeholder="Optional" />
+                    </div>
+                    <button class="btn btn--ghost" type="submit" name="_action" value="paid">Mark paid</button>
+                  </form>
+                </div>
+              )}
+            </section>
             <SupplyInvoice inv={one} />
           </>
         ) : (
@@ -80,6 +139,13 @@ const total = rows.reduce((a, r) => a + r.total, 0);
             <button class="btn btn--ghost" type="submit">Filter</button>
           </form>
 
+          {rows
+            .filter((r) => r.payout_status !== 'PAID')
+            .map((r) => (
+              <form method="post" id={`cash-${r.id}`} data-confirm={`Confirm you paid ${inr(r.total)} in cash to ${r.vendor_name} for ${r.invoice_no}?`} hidden>
+                <input type="hidden" name="_action" value={`cash:${r.id}`} />
+              </form>
+            ))}
           <form method="post">
             <div class="table-wrap">
               <table class="tbl">
@@ -104,7 +170,16 @@ const total = rows.reduce((a, r) => a + r.total, 0);
                         <td>{r.order_ref}</td>
                         <td class="small">{when(r.delivered_at)}</td>
                         <td class="num">{inr(r.total)}</td>
-                        <td>{r.payout_status === 'PAID' ? <span class="pill good" title={r.payout_ref}>Paid {when(r.paid_at)}</span> : <span class="pill">Unpaid</span>}</td>
+                        <td>
+                          {r.payout_status === 'PAID' ? (
+                            <span class="pill active" title={r.payout_ref || undefined}>{payoutLabel(r)} · {when(r.paid_at)}</span>
+                          ) : (
+                            <div class="payout-cell">
+                              <span class="pill pending">Unpaid</span>
+                              <button class="btn btn--sm cash-btn" type="submit" form={`cash-${r.id}`}>Paid in cash</button>
+                            </div>
+                          )}
+                        </td>
                       </tr>
                     ))
                   ) : (
@@ -121,8 +196,14 @@ const total = rows.reduce((a, r) => a + r.total, 0);
             {rows.length > 0 && (
               <div class="inline-form" style="margin-top:12px">
                 <div class="field">
-                  <label for="pref">Payment reference (UTR / UPI ref)</label>
-                  <input id="pref" name="payout_ref" placeholder="Optional" />
+                  <label for="pmethod">Paid by</label>
+                  <select id="pmethod" name="payout_method">
+                    {Object.entries(PAYOUT_METHODS).map(([k, label]) => <option value={k}>{label}</option>)}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pref">Reference / note (UTR, UPI ref, receipt)</label>
+                  <input id="pref" name="payout_ref" maxlength="120" placeholder="Optional" />
                 </div>
                 <button class="btn" type="submit" name="_action" value="paid">Mark selected as paid</button>
                 <button class="btn btn--ghost" type="submit" name="_action" value="unpaid">Mark selected unpaid</button>
@@ -134,3 +215,57 @@ const total = rows.reduce((a, r) => a + r.total, 0);
     }
   </div>
 </Admin>
+
+<style>
+  .payout-card {
+    margin-bottom: 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .payout-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .payout-head h2 {
+    margin: 0 0 2px;
+    font-size: 1.05rem;
+  }
+  .payout-head p {
+    margin: 0;
+  }
+  .payout-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .payout-opt {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .payout-opt h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .payout-opt .field {
+    margin: 0;
+  }
+  .payout-opt .btn {
+    justify-self: start;
+  }
+  .payout-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cash-btn {
+    white-space: nowrap;
+  }
+</style>

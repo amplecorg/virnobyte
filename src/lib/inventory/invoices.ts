@@ -55,7 +55,19 @@ export interface VendorInvoice {
   payout_status: 'UNPAID' | 'PAID';
   paid_at: string | null;
   payout_ref: string;
+  payout_method: PayoutMethod;
   created_at: string;
+}
+
+/** How a payout was settled. '' = paid before this was recorded. */
+export type PayoutMethod = '' | 'bank' | 'cash';
+export const PAYOUT_METHODS: Record<Exclude<PayoutMethod, ''>, string> = { bank: 'Bank transfer / UPI', cash: 'Cash' };
+export const payoutMethod = (v: unknown): PayoutMethod => (v === 'cash' || v === 'bank' ? v : '');
+
+/** "Paid in cash", "Paid by bank / UPI" or "Paid"; "Pending" while unpaid. */
+export function payoutLabel(inv: Pick<VendorInvoice, 'payout_status' | 'payout_method'>): string {
+  if (inv.payout_status !== 'PAID') return 'Pending';
+  return inv.payout_method === 'cash' ? 'Paid in cash' : inv.payout_method === 'bank' ? 'Paid by bank / UPI' : 'Paid';
 }
 
 function hydrate(row: any): VendorInvoice {
@@ -228,14 +240,19 @@ export function invoiceIdsByOrder(sourceId: number): Map<number, number> {
   return new Map(rows.map((r) => [r.order_id, r.id]));
 }
 
-export function setPayout(id: number, paid: boolean, ref = '') {
-  db()
+/**
+ * Records a seller payout (or undoes one). `method` says how it was settled: 'cash' when the
+ * admin paid the seller in cash, 'bank' for a bank transfer / UPI. Returns true if a row changed.
+ */
+export function setPayout(id: number, paid: boolean, ref = '', method: PayoutMethod = '') {
+  const r = db()
     ?.prepare(
       paid
-        ? "UPDATE inv_vendor_invoices SET payout_status = 'PAID', paid_at = datetime('now'), payout_ref = ? WHERE id = ?"
-        : "UPDATE inv_vendor_invoices SET payout_status = 'UNPAID', paid_at = NULL, payout_ref = ? WHERE id = ?",
+        ? "UPDATE inv_vendor_invoices SET payout_status = 'PAID', paid_at = datetime('now'), payout_ref = ?, payout_method = ? WHERE id = ?"
+        : "UPDATE inv_vendor_invoices SET payout_status = 'UNPAID', paid_at = NULL, payout_ref = ?, payout_method = ? WHERE id = ?",
     )
-    .run(String(ref).trim().slice(0, 120), id);
+    .run(String(ref).trim().slice(0, 120), paid ? method : '', id);
+  return !!r && Number(r.changes) > 0;
 }
 
 /** Totals for a vendor's earnings summary. */

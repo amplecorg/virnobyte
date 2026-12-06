@@ -199,11 +199,18 @@ export async function sendAuthOtpEmail({
   to: string;
   name?: string;
   code: string;
-  purpose: 'register' | 'login';
+  purpose: 'register' | 'login' | 'vendor_login' | 'vendor_register' | 'vendor_reset';
   minutes?: number;
 }): Promise<{ success: boolean; devMode?: boolean; error?: string }> {
   const displayName = name ? name.trim() : 'there';
-  const actionLabel = purpose === 'register' ? 'complete your Virnobyte account registration' : 'sign in to your Virnobyte account';
+  const ACTIONS: Record<typeof purpose, string> = {
+    register: 'complete your Virnobyte account registration',
+    login: 'sign in to your Virnobyte account',
+    vendor_login: 'sign in to Virnobyte Seller Hub',
+    vendor_register: 'confirm your Virnobyte seller application',
+    vendor_reset: 'reset your Virnobyte Seller Hub password',
+  };
+  const actionLabel = ACTIONS[purpose];
   const subject = `${code} is your Virnobyte verification code`;
   const text = `Hello ${displayName},\n\nYour 6-digit OTP to ${actionLabel} is: ${code}\n\nThis code is valid for ${minutes} minutes. If you did not request this, you can safely ignore this email.\n\nVirnobyte Team`;
   const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff">
