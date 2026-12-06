@@ -1,0 +1,394 @@
+---
+/**
+ * One-time code step, shared by sign in, sign up, password reset and order cancellation.
+ *
+ * One real <input autocomplete="one-time-code"> (so SMS autofill and paste work everywhere),
+ * drawn as six boxes when JavaScript is on. Six digits submit the form by themselves.
+ * The resend button waits out the server's cooldown with a visible countdown.
+ */
+import Icon from './Icon.astro';
+
+interface Props {
+  /** Masked email / phone the code was sent to. */
+  sentTo: string;
+  /** Name of the code field the page reads. */
+  name?: string;
+  /** Hidden fields for the verify form. */
+  hidden: Record<string, string>;
+  submitLabel: string;
+  title?: string;
+  danger?: boolean;
+  error?: string;
+  value?: string;
+  devCode?: string;
+  minutes?: number;
+  /** Hidden fields for the resend form. Leave out to hide "Resend". */
+  resend?: Record<string, string>;
+  /** Offer Gmail / SMS / Both for the new code (posted as otpChannel). */
+  channel?: 'email' | 'sms' | 'both';
+  /** Seconds until a new code may be asked for (matches the server's cooldown after a send). */
+  resendIn?: number;
+  changeHref?: string;
+  changeLabel?: string;
+}
+const {
+  sentTo, name = 'otp', hidden, submitLabel, title = 'Enter verification code', danger = false, error, value = '', devCode,
+  minutes = 10, resend, channel, resendIn = 0, changeHref, changeLabel = 'Change',
+} = Astro.props;
+const id = `otp-${name}-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<div class="otp">
+  <div class="otp-icon" aria-hidden="true"><Icon name="shield" size={26} /></div>
+  <div class="otp-head">
+    <h2 class="otp-title">{title}</h2>
+    <p class="otp-sub">
+      We sent a 6-digit code to <strong>{sentTo}</strong>
+      {changeHref && <> · <a href={changeHref}>{changeLabel}</a></>}
+    </p>
+  </div>
+
+  {devCode && (
+    <p class="otp-dev" role="note">
+      <strong>Testing on this computer only:</strong> your code is <strong>{devCode}</strong>. The live site never shows this.
+    </p>
+  )}
+
+  <form method="post" class="otp-form" data-otp-form novalidate>
+    {Object.entries(hidden).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+    <label for={id} class="sr-only">6-digit code</label>
+    <div class="otp-boxes" data-invalid={error ? '' : undefined}>
+      <input
+        id={id}
+        class="otp-input"
+        name={name}
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxlength="6"
+        required
+        value={value}
+        autofocus
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={`${id}-hint`}
+      />
+      <div class="otp-cells" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map(() => <span class="otp-cell" />)}
+      </div>
+    </div>
+    {error && <p class="otp-error" role="alert">{error}</p>}
+    <p class="otp-hint" id={`${id}-hint`}>Valid for {minutes} minutes. Check your SMS and email inbox (and spam).</p>
+    <button class:list={['btn', 'btn--block', { 'btn--alert': danger }]} type="submit" data-otp-submit>{submitLabel}</button>
+  </form>
+
+  {resend && (
+    <form method="post" class="otp-resend" data-otp-resend data-wait={resendIn}>
+      {Object.entries(resend).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+      <p class="otp-resend-q">Didn't get the code?</p>
+      {channel && (
+        <div class="otp-ch" role="radiogroup" aria-label="Send the new code by">
+          <label><input type="radio" name="otpChannel" value="sms" checked={channel === 'sms'} /><span>SMS</span></label>
+          <label><input type="radio" name="otpChannel" value="email" checked={channel === 'email'} /><span>Gmail</span></label>
+          <label><input type="radio" name="otpChannel" value="both" checked={channel === 'both'} /><span>Both</span></label>
+        </div>
+      )}
+      <button type="submit" class="otp-resend-btn" data-resend-btn>
+        <Icon name="rotate" size={15} /> Resend code
+      </button>
+      <span class="otp-timer" data-timer aria-live="polite"></span>
+    </form>
+  )}
+</div>
+
+<style>
+  .otp {
+    display: grid;
+    gap: 18px;
+    justify-items: stretch;
+    text-align: center;
+  }
+  .otp-icon {
+    justify-self: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  .otp-head {
+    display: grid;
+    gap: 6px;
+  }
+  .otp-title {
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+  .otp-sub {
+    color: var(--ink-2);
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
+  .otp-sub a {
+    font-weight: 650;
+  }
+  .otp-dev {
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #e0f2fe;
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
+    font-size: 0.875rem;
+  }
+  .otp-form {
+    display: grid;
+    gap: 12px;
+  }
+  .otp-boxes {
+    position: relative;
+    max-width: 360px;
+    width: 100%;
+    margin-inline: auto;
+  }
+  /* Without JavaScript: one plain, wide-spaced input. */
+  .otp-input {
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: 0.45em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .otp-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-tint);
+  }
+  .otp-cells {
+    display: none;
+  }
+  /* With JavaScript: the input sits invisibly on top of six boxes that show its digits. */
+  .otp-boxes.is-js .otp-input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    height: 100%;
+    color: transparent;
+    caret-color: transparent;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    letter-spacing: 0;
+    -webkit-text-fill-color: transparent;
+  }
+  .otp-boxes.is-js .otp-input::selection {
+    background: transparent;
+  }
+  .otp-boxes.is-js .otp-cells {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(6px, 2vw, 10px);
+  }
+  .otp-cell {
+    aspect-ratio: 5 / 6;
+    min-height: 48px;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: clamp(1.35rem, 5vw, 1.65rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  .otp-cell.is-filled {
+    border-color: var(--ink-3);
+    background: #f8fafc;
+  }
+  .otp-cell.is-active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-tint);
+    position: relative;
+  }
+  .otp-cell.is-active:empty::after {
+    content: '';
+    width: 2px;
+    height: 1.2em;
+    background: var(--accent);
+    animation: otp-blink 1s steps(1) infinite;
+  }
+  @keyframes otp-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  .otp-boxes[data-invalid] .otp-cell,
+  .otp-boxes[data-invalid] .otp-input {
+    border-color: var(--danger);
+  }
+  .otp-error {
+    color: var(--danger);
+    font-weight: 650;
+    font-size: 0.9rem;
+  }
+  .otp-hint {
+    color: var(--ink-3);
+    font-size: 0.82rem;
+  }
+  .otp-resend {
+    display: grid;
+    gap: 10px;
+    justify-items: center;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+  }
+  .otp-resend-q {
+    font-size: 0.875rem;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  .otp-ch {
+    display: inline-grid;
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #eef2f6;
+  }
+  .otp-ch label {
+    position: relative;
+    cursor: pointer;
+  }
+  .otp-ch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .otp-ch span {
+    display: block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-2);
+  }
+  .otp-ch input:checked + span {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(11 23 36 / 0.15);
+  }
+  .otp-ch input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .otp-resend-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .otp-resend-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .otp-resend-btn:disabled {
+    color: var(--ink-3);
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+  .otp-timer {
+    font-size: 0.8rem;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .otp-timer:empty {
+    display: none;
+  }
+</style>
+
+<script>
+  for (const box of document.querySelectorAll<HTMLElement>('.otp-boxes')) {
+    const input = box.querySelector<HTMLInputElement>('.otp-input');
+    const cells = [...box.querySelectorAll<HTMLElement>('.otp-cell')];
+    if (!input || cells.length !== 6) continue;
+    box.classList.add('is-js');
+    const render = () => {
+      const v = input.value.replace(/\D/g, '').slice(0, 6);
+      if (v !== input.value) input.value = v;
+      const focused = document.activeElement === input;
+      cells.forEach((c, i) => {
+        c.textContent = v[i] ?? '';
+        c.classList.toggle('is-filled', !!v[i]);
+        c.classList.toggle('is-active', focused && i === Math.min(v.length, 5));
+      });
+      // Keep the caret at the end so the next digit always fills the next box.
+      if (focused) input.setSelectionRange(v.length, v.length);
+    };
+    input.addEventListener('input', () => {
+      render();
+      const form = input.form;
+      if (input.value.length === 6 && form && !form.dataset.sent) form.requestSubmit();
+    });
+    input.addEventListener('focus', render);
+    input.addEventListener('blur', render);
+    input.addEventListener('click', render);
+    render();
+  }
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-otp-form]')) {
+    form.addEventListener('submit', (e) => {
+      const input = form.querySelector<HTMLInputElement>('.otp-input');
+      if (input && input.value.length !== 6) {
+        e.preventDefault();
+        input.focus();
+        return;
+      }
+      if (form.dataset.sent) {
+        e.preventDefault();
+        return;
+      }
+      form.dataset.sent = '1';
+      const btn = form.querySelector<HTMLButtonElement>('[data-otp-submit]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Verifying…';
+      }
+    });
+  }
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-otp-resend]')) {
+    const btn = form.querySelector<HTMLButtonElement>('[data-resend-btn]');
+    const timer = form.querySelector<HTMLElement>('[data-timer]');
+    let left = Math.max(0, Math.trunc(Number(form.dataset.wait) || 0));
+    const tick = () => {
+      if (!btn || !timer) return;
+      if (left > 0) {
+        btn.disabled = true;
+        timer.textContent = `You can ask for a new code in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        left--;
+        setTimeout(tick, 1000);
+      } else {
+        btn.disabled = false;
+        timer.textContent = '';
+      }
+    };
+    tick();
+  }
+</script>

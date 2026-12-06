@@ -1,211 +1,445 @@
 ---
+/**
+ * Customer sign in / sign up / password pages.
+ * Desktop: brand panel + form panel. Phone: the form first, full width, with a short perk strip below.
+ */
 import Base from './Base.astro';
+import Icon from '@/components/Icon.astro';
+
 interface Props {
   title: string;
   heading: string;
   lede?: string;
+  /** Shows the Sign in / Create account switch with this side selected. */
+  tab?: 'signin' | 'signup' | null;
+  /** Where to go after signing in; carried across the Sign in / Create account switch. */
+  next?: string | null;
+  /** The shopper came from checkout: show where they are in the order flow. */
+  checkout?: boolean;
 }
-const { title, heading, lede } = Astro.props;
+const { title, heading, lede, tab = null, next = null, checkout = false } = Astro.props;
+const q = next ? `?next=${encodeURIComponent(next)}` : '';
+const PERKS = [
+  { icon: 'truck', title: 'Track every order', text: 'Live status from confirmation to delivery' },
+  { icon: 'receipt', title: 'GST invoices', text: 'Download them any time for your business' },
+  { icon: 'coin', title: 'Virno Coins', text: 'Earn with your card, redeem at checkout' },
+  { icon: 'shield', title: 'Secure sign in', text: 'One-time code by SMS or Gmail' },
+] as const;
 ---
 
 <Base title={title} description={lede ?? heading} noindex>
-  <section class="section auth">
-    <div class="wrap auth-shell">
-      <aside class="auth-aside" aria-hidden="true">
-        <span class="auth-brand-pill">VIRNOBYTE STORE</span>
-        <h2>Fast, verified hardware &amp; doorstep service.</h2>
-        <p class="auth-aside-sub">Sign in to track your orders, download GST invoices, manage Virno Coins, and book doorstep support.</p>
+  <section class="auth">
+    <div class="wrap auth-outer"><div class="auth-shell">
+      <aside class="auth-brand" aria-label="Why sign in">
+        <span class="auth-kicker">Virnobyte Store</span>
+        <h2>Orders, invoices &amp; rewards in one place.</h2>
         <ul class="auth-perks">
-          <li><strong>OTP-Secured Account</strong><span>Verify via Gmail, SMS, or both</span></li>
-          <li><strong>Virno Coins Rewards</strong><span>Earn &amp; redeem coins on every order</span></li>
-          <li><strong>Live Order Tracking</strong><span>Instant GST invoices &amp; easy cancellation</span></li>
+          {PERKS.map((p) => (
+            <li>
+              <span class="auth-perk-ic"><Icon name={p.icon} size={20} /></span>
+              <span><strong>{p.title}</strong><small>{p.text}</small></span>
+            </li>
+          ))}
         </ul>
+        <p class="auth-brand-foot"><Icon name="check" size={16} /> Tested hardware · PAN-India delivery · Doorstep service</p>
       </aside>
-      <div class="card box">
-        <div class="auth-head">
+
+      <div class="auth-panel">
+        {
+          checkout && (
+            <ol class="auth-steps" aria-label="Checkout progress">
+              <li class="done"><span><Icon name="check" size={14} /></span>Cart</li>
+              <li class="current" aria-current="step"><span>2</span>Sign in</li>
+              <li><span>3</span>Address &amp; pay</li>
+            </ol>
+          )
+        }
+        {
+          tab && (
+            <nav class="auth-tabs" aria-label="Account">
+              <a href={`/account/login${q}`} aria-current={tab === 'signin' ? 'page' : undefined}>Sign in</a>
+              <a href={`/account/register${q}`} aria-current={tab === 'signup' ? 'page' : undefined}>Create account</a>
+            </nav>
+          )
+        }
+        <header class="auth-head">
           <h1>{heading}</h1>
-          {lede && <p class="muted">{lede}</p>}
-        </div>
+          {lede && <p>{lede}</p>}
+        </header>
         <slot />
+        <p class="auth-secure"><Icon name="lock" size={15} /> Secured with one-time codes. We never share your number or email.</p>
       </div>
-    </div>
+
+      <ul class="auth-mini" aria-label="With your account">
+        {PERKS.slice(0, 3).map((p) => (
+          <li><Icon name={p.icon} size={18} /><span>{p.title}</span></li>
+        ))}
+      </ul>
+    </div></div>
   </section>
 </Base>
 
 <style>
   .auth {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    background:
+      radial-gradient(1200px 400px at 10% -10%, #dbeafe 0%, transparent 60%),
+      linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+    padding-block: clamp(20px, 5vw, 64px);
     min-height: calc(100vh - 180px);
-    display: grid;
-    align-items: center;
   }
   .auth-shell {
-    max-width: 960px;
+    max-width: 1040px;
     margin-inline: auto;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
-    gap: 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+    gap: 0;
     align-items: stretch;
+    border-radius: 24px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 24px 60px -24px rgb(11 23 36 / 0.25);
   }
-  .auth-aside {
-    background: linear-gradient(145deg, #0b2545 0%, #133b6e 55%, #0f4c81 100%);
-    color: #ffffff;
-    border-radius: 20px;
-    padding: 36px 32px;
+
+  /* Brand panel */
+  .auth-brand {
+    background: linear-gradient(150deg, #0b2545 0%, #12396a 55%, #0f4c81 100%);
+    color: #fff;
+    padding: clamp(28px, 4vw, 48px);
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 18px;
-    box-shadow: 0 20px 45px rgba(11, 37, 69, 0.16);
+    gap: 22px;
   }
-  .auth-brand-pill {
-    display: inline-block;
+  .auth-kicker {
     width: fit-content;
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgb(255 255 255 / 0.12);
+    border: 1px solid rgb(255 255 255 / 0.2);
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
-  .auth-aside h2 {
-    margin: 0;
-    font-size: clamp(1.5rem, 2.5vw, 1.9rem);
+  .auth-brand h2 {
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
     line-height: 1.2;
-    color: #ffffff;
-  }
-  .auth-aside-sub {
-    margin: 0;
-    color: rgba(255, 255, 255, 0.82);
-    font-size: 0.95rem;
-    line-height: 1.55;
+    color: #fff;
   }
   .auth-perks {
     list-style: none;
-    margin: 8px 0 0;
+    margin: 0;
     padding: 0;
     display: grid;
-    gap: 12px;
+    gap: 14px;
   }
   .auth-perks li {
-    background: rgba(255, 255, 255, 0.09);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .auth-perk-ic {
+    flex: none;
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
-    padding: 12px 14px;
     display: grid;
-    gap: 2px;
+    place-items: center;
+    background: rgb(255 255 255 / 0.12);
+    color: #bfdbfe;
   }
   .auth-perks strong {
-    font-size: 0.9rem;
-    color: #ffffff;
+    display: block;
+    font-size: 0.95rem;
   }
-  .auth-perks span {
+  .auth-perks small {
+    display: block;
+    font-size: 0.82rem;
+    color: rgb(255 255 255 / 0.75);
+    line-height: 1.4;
+  }
+  .auth-brand-foot {
+    display: flex;
+    gap: 8px;
+    align-items: center;
     font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.76);
+    color: rgb(255 255 255 / 0.75);
+    padding-top: 16px;
+    border-top: 1px solid rgb(255 255 255 / 0.15);
   }
-  .box {
-    width: 100%;
-    max-width: 480px;
-    margin-inline: auto;
+
+  /* Form panel */
+  .auth-panel {
+    padding: clamp(22px, 4vw, 44px);
     display: grid;
-    gap: var(--space-4);
-    padding: clamp(24px, 4vw, 34px);
-    border-radius: 20px;
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.07);
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
+    gap: 18px;
+    align-content: start;
+    min-width: 0;
   }
   .auth-head {
     display: grid;
     gap: 6px;
   }
-  .box h1 {
-    font-size: clamp(1.45rem, 2.5vw, 1.75rem);
+  .auth-head h1 {
+    font-size: clamp(1.4rem, 1.2rem + 1vw, 1.75rem);
     line-height: 1.2;
-    margin: 0;
   }
-  .box :global(form) {
+  .auth-head p {
+    color: var(--ink-3);
+    font-size: 0.95rem;
+  }
+  .auth-panel :global(form) {
     display: grid;
-    gap: var(--space-4);
+    gap: 16px;
   }
-  .box :global(input[name='otp']) {
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    font-size: clamp(1.4rem, 5vw, 1.85rem);
-    letter-spacing: 0.38em;
-    text-align: center;
-    padding: 12px 14px;
-    border: 2px solid var(--line-strong, #cbd5e1);
-    border-radius: 12px;
-    background: #ffffff;
-    color: #0f172a;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-  .box :global(input[name='otp']:focus) {
-    border-color: #0b2545;
-    box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.14);
-    outline: none;
-  }
-  .box :global(.otp-channel) {
+  .auth-tabs {
     display: grid;
-    gap: 8px;
-  }
-  .box :global(.otp-channel-label) {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: #1e293b;
-  }
-  .box :global(.otp-channel-grid) {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: 1fr 1fr;
     padding: 4px;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    border-radius: 999px;
+    background: #eef2f6;
   }
-  .box :global(.otp-choice) {
-    position: relative;
+  .auth-tabs a {
+    display: grid;
+    place-items: center;
+    min-height: 42px;
+    border-radius: 999px;
+    color: var(--ink-2);
+    font-weight: 700;
+    font-size: 0.92rem;
+    text-decoration: none;
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .auth-tabs a:hover {
+    color: var(--ink);
+  }
+  .auth-tabs a[aria-current='page'] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 4px rgb(11 23 36 / 0.14);
+  }
+  .auth-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 10px 8px;
-    border-radius: 9px;
-    background: transparent;
-    color: #475569;
-    font-size: 0.84rem;
+    gap: 6px;
+    font-size: 0.78rem;
     font-weight: 700;
+    color: var(--ink-3);
+  }
+  .auth-steps li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     white-space: nowrap;
-    cursor: pointer;
+  }
+  .auth-steps li + li::before {
+    content: '';
+    width: clamp(10px, 4vw, 28px);
+    height: 2px;
+    background: var(--line);
+    margin-right: 2px;
+  }
+  .auth-steps li > span {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #eef2f6;
+    font-size: 0.72rem;
+  }
+  .auth-steps .done {
+    color: var(--ok);
+  }
+  .auth-steps .done > span {
+    background: #dcfce7;
+    color: var(--ok);
+  }
+  .auth-steps .current {
+    color: var(--accent);
+  }
+  .auth-steps .current > span {
+    background: var(--accent);
+    color: #fff;
+  }
+  .auth-secure {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-    user-select: none;
+    color: var(--ink-3);
+    font-size: 0.78rem;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
   }
-  .box :global(.otp-choice:hover) {
-    color: #0f172a;
-    background: rgba(255, 255, 255, 0.65);
+  .auth-mini {
+    display: none;
   }
-  .box :global(.otp-choice:has(input:checked)) {
-    background: #0b2545;
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(11, 37, 69, 0.22);
+
+  /* Shared pieces the pages use inside the panel */
+  .auth-panel :global(.auth-switch) {
+    text-align: center;
+    font-size: 0.9rem;
+    color: var(--ink-2);
   }
-  .box :global(.otp-choice input) {
+  .auth-panel :global(.auth-switch a) {
+    font-weight: 700;
+  }
+  .auth-panel :global(.auth-note) {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--accent-tint);
+    border: 1px solid #c7dcf7;
+    color: #0b3d7a;
+    font-size: 0.88rem;
+    line-height: 1.45;
+  }
+  .auth-panel :global(.auth-note svg) {
+    flex: none;
+    margin-top: 1px;
+  }
+  .auth-panel :global(.auth-legal) {
+    font-size: 0.78rem;
+    color: var(--ink-3);
+    text-align: center;
+  }
+  /* Show / hide password button (added by the script below). */
+  .auth-panel :global(.pw-wrap) {
+    position: relative;
+    display: block;
+  }
+  .auth-panel :global(.pw-wrap input) {
+    padding-right: 3.4em !important;
+  }
+  .auth-panel :global(.pw-toggle) {
     position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    pointer-events: none;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 44px;
+    min-height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
   }
+  .auth-panel :global(.pw-toggle:hover) {
+    color: var(--ink);
+    background: #f1f5f9;
+  }
+
   @media (max-width: 860px) {
-    .auth-shell {
-      grid-template-columns: 1fr;
+    .auth {
+      background: var(--paper);
+      padding-block: 12px 24px;
     }
-    .auth-aside {
+    .auth-shell {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 560px;
+      border-radius: 20px;
+      box-shadow: 0 10px 30px -18px rgb(11 23 36 / 0.25);
+    }
+    .auth-brand {
       display: none;
+    }
+    .auth-mini {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      list-style: none;
+      margin: 0;
+      padding: 14px 12px 18px;
+      gap: 8px;
+      background: #f8fafc;
+      border-top: 1px solid var(--line);
+    }
+    .auth-mini li {
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      text-align: center;
+      font-size: 0.74rem;
+      font-weight: 650;
+      color: var(--ink-2);
+      line-height: 1.25;
+    }
+    .auth-mini :global(svg) {
+      color: var(--accent);
+    }
+  }
+  @media (max-width: 480px) {
+    .auth {
+      padding-block: 0 16px;
+    }
+    .auth-outer {
+      padding-inline: 0;
+    }
+    .auth-shell {
+      border-radius: 0;
+      border-inline: 0;
+      border-top: 0;
+      box-shadow: none;
+    }
+    .auth-panel {
+      padding: 20px 16px 22px;
+      gap: 16px;
     }
   }
 </style>
+
+<script>
+  // Show / hide password, as shopping apps do. The field still works as a plain password box without this.
+  for (const input of document.querySelectorAll<HTMLInputElement>('.auth-panel input[type="password"]')) {
+    const wrap = document.createElement('span');
+    wrap.className = 'pw-wrap';
+    input.parentElement?.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-toggle';
+    const eye = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const off = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M17.94 17.94A10.1 10.1 0 0 1 12 20c-6.5 0-10-8-10-8a18.3 18.3 0 0 1 5.06-5.94"/><path d="M2 2l20 20"/></svg>';
+    const sync = () => {
+      const shown = input.type === 'text';
+      btn.innerHTML = shown ? off : eye;
+      btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+      btn.setAttribute('aria-pressed', String(shown));
+    };
+    btn.addEventListener('click', () => {
+      input.type = input.type === 'password' ? 'text' : 'password';
+      sync();
+      input.focus();
+    });
+    sync();
+    wrap.appendChild(btn);
+  }
+  // Prevent double submits on slow connections.
+  for (const form of document.querySelectorAll<HTMLFormElement>('.auth-panel form:not([data-otp-form])')) {
+    form.addEventListener('submit', () => {
+      const btn = form.querySelector<HTMLButtonElement>('button[type="submit"].btn');
+      if (!btn || btn.disabled) return;
+      setTimeout(() => {
+        btn.disabled = true;
+        btn.dataset.label = btn.textContent ?? '';
+        btn.textContent = 'Please wait…';
+      }, 0);
+    });
+  }
+  // Coming back with the browser's Back button must not leave a button stuck on "Please wait…".
+  window.addEventListener('pageshow', () => {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('.auth-panel button[data-label]')) {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.label ?? btn.textContent;
+    }
+  });
+</script>

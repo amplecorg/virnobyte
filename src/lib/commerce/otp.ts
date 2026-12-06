@@ -98,7 +98,7 @@ export async function sendOrderOtp(orderRef: string, resend = false): Promise<Ot
 <p style="font-size:32px;font-weight:800;letter-spacing:8px;margin:18px 0;color:#0b2545">${code}</p>
 <p style="color:#64748b;font-size:13px">Valid for ${OTP_MINUTES} minutes. If you did not place this order, you can ignore this email.</p></div>`,
   });
-  const sms = await sendOtpSms(o.customer_phone, code, 'order cancellation');
+  const sms = await sendOtpSms(o.customer_phone, code, 'order confirmation');
   if (!mail.success && !sms) return { ok: false, error: 'We could not send the code. Please try again in a minute or call us.' };
   return {
     ok: true,

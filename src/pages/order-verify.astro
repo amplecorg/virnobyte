@@ -1,13 +1,16 @@
 ---
 import Base from '@/layouts/Base.astro';
+import Icon from '@/components/Icon.astro';
+import OtpEntry from '@/components/OtpEntry.astro';
 import { get } from '@/lib/db';
 import { inr } from '@/lib/format';
 import { rateLimit } from '@/lib/auth';
 import { getCart } from '@/lib/commerce/cart';
 import { isSecure } from '@/lib/commerce/http';
+import { orderItems } from '@/lib/commerce/orders';
 import { OTP_MINUTES, maskEmail, sendOrderOtp, verifyOrderOtp } from '@/lib/commerce/otp';
 
-/** Step after placing a Cash-on-Delivery order: type the 6-digit code we emailed to confirm it. */
+/** Step after placing a Cash-on-Delivery order: type the 6-digit code we sent to confirm it. */
 const ref = Astro.url.searchParams.get('order_id') ?? '';
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/account/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`, 302);
@@ -20,8 +23,8 @@ const successUrl = `/order-success?order_id=${encodeURIComponent(ref)}`;
 if (order.order_status !== 'AWAITING_OTP') return Astro.redirect(successUrl, 302);
 
 let error = '';
-let info = '';
 let devCode = '';
+let sentTo = maskEmail(String(order.customer_email || order.account_email || ''));
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   if (!rateLimit(`otp:${Astro.clientAddress}`, 30, 15 * 60_000)) {
@@ -29,7 +32,7 @@ if (Astro.request.method === 'POST') {
   } else if (f.get('_action') === 'resend') {
     const r = await sendOrderOtp(ref, true);
     if (r.ok) {
-      info = `A new code was sent to ${r.sentTo}.`;
+      sentTo = r.sentTo || sentTo;
       devCode = r.devCode ?? '';
     } else error = r.error ?? 'Could not send the code.';
   } else {
@@ -42,87 +45,255 @@ if (Astro.request.method === 'POST') {
     error = r.error;
   }
 }
-const sentTo = maskEmail(String(order.customer_email || order.account_email || ''));
+
+// The resend button waits out the server's 60-second cooldown from the last send.
+const last = get<{ last_sent_at: string }>('SELECT last_sent_at FROM order_otps WHERE order_id = ?', order.id);
+const since = last ? (Date.now() - +new Date(last.last_sent_at.replace(' ', 'T') + 'Z')) / 1000 : 999;
+const resendIn = Math.max(0, Math.ceil(60 - since));
+const items = orderItems(order.id);
+const address = [order.address_line1, order.address_line2, order.city, order.state, order.pincode].filter(Boolean).join(', ');
 ---
 
-<Base title="Confirm your order | Virnobyte" description="Enter the code we emailed to confirm your Cash on Delivery order." canonical="/order-verify" noindex>
-  <section class="section">
-    <div class="wrap" style="max-width:520px">
-      <div class="ov-card">
-        <p class="ov-step">Almost done · Order {order.order_id}</p>
-        <h1>Confirm your order</h1>
-        <p>
-          We sent a 6-digit code to <b>{sentTo}</b>. Enter it below to confirm your Cash on Delivery order of <b>{inr(order.total_amount)}</b>.
-          The code is valid for {OTP_MINUTES} minutes.
-        </p>
-        {error && <p class="alert alert--error" role="alert">{error}</p>}
-        {info && <p class="alert alert--ok" role="status">{info}</p>}
-        {devCode && <p class="alert" style="background:#e0f2fe;border-color:#7dd3fc;color:#0369a1">Testing on this computer (email not set up): your code is <b>{devCode}</b>. The live site never shows this.</p>}
-        <form method="post" class="ov-form">
-          <input type="hidden" name="_action" value="verify" />
-          <label for="otp" class="sr-only">6-digit code</label>
-          <input id="otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••" autofocus />
-          <button class="btn btn--block" type="submit">Confirm order</button>
-        </form>
-        <form method="post" class="ov-resend">
-          <input type="hidden" name="_action" value="resend" />
-          <span class="small muted">Didn't get it? Check spam, or</span>
-          <button class="small" type="submit" style="background:none;border:0;padding:0;color:var(--link, #0a66c2);font-weight:700;text-decoration:underline;cursor:pointer">send a new code</button>
-        </form>
-        <p class="small muted">Your order is not confirmed and nothing ships until you enter the code.</p>
+<Base title="Confirm your order | Virnobyte" description="Enter the code we sent to confirm your Cash on Delivery order." canonical="/order-verify" noindex>
+  <section class="ov-page">
+    <div class="wrap ov">
+      <ol class="flow" aria-label="Checkout progress">
+        <li class="done"><span><Icon name="check" size={12} /></span>Cart</li>
+        <li class="done"><span><Icon name="check" size={12} /></span>Address</li>
+        <li class="now" aria-current="step"><span>3</span>Confirm</li>
+      </ol>
+
+      <div class="ov-grid">
+        <div class="panel">
+          <OtpEntry
+            title="Confirm your order"
+            sentTo={sentTo}
+            name="code"
+            submitLabel="Confirm order"
+            hidden={{ _action: 'verify' }}
+            resend={{ _action: 'resend' }}
+            resendIn={resendIn}
+            error={error}
+            devCode={devCode}
+            minutes={OTP_MINUTES}
+          />
+          <p class="note"><Icon name="lock" size={15} /> Your order is confirmed and packed only after you enter the code.</p>
+        </div>
+
+        <aside class="panel summary" aria-labelledby="ov-sum">
+          <h2 id="ov-sum">Order {order.order_id}</h2>
+          <ul class="items">
+            {
+              (items.length ? items : [{ product_name: order.product_name, quantity: order.quantity || 1, image: '', line_total: order.total_amount }]).map((l: any) => (
+                <li>
+                  <span class="thumb">{l.image ? <img src={l.image} alt="" width="48" height="48" loading="lazy" decoding="async" /> : <Icon name="box" size={18} />}</span>
+                  <span class="it"><span>{l.product_name}</span><small>Qty {l.quantity}</small></span>
+                  <span class="amt">{inr(l.line_total)}</span>
+                </li>
+              ))
+            }
+          </ul>
+          <dl class="tot">
+            <div><dt>Payment</dt><dd>Cash on delivery</dd></div>
+            <div class="grand"><dt>Pay on delivery</dt><dd>{inr(order.total_amount)}</dd></div>
+          </dl>
+          {address && (
+            <p class="ship"><Icon name="truck" size={16} /><span><strong>Deliver to {order.customer_name}</strong><br />{address}</span></p>
+          )}
+        </aside>
       </div>
     </div>
   </section>
 </Base>
 
 <style>
-  .ov-card {
-    background: var(--surface, #ffffff);
-    border: 1px solid var(--line, #e2e8f0);
-    border-radius: 16px;
-    padding: clamp(20px, 4vw, 32px);
-    display: grid;
-    gap: 16px;
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  .ov-page {
+    padding-block: clamp(16px, 3vw, 36px) clamp(32px, 5vw, 64px);
   }
-  .ov-step {
-    margin: 0;
-    font-size: var(--fs-small);
+  .ov {
+    display: grid;
+    gap: 18px;
+    max-width: calc(920px + 2 * var(--gutter));
+  }
+  .flow {
+    list-style: none;
+    margin: 0 auto;
+    padding: 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 0.82rem;
     font-weight: 700;
     color: var(--ink-3);
   }
-  .ov-card h1 {
-    margin: 0;
-    font-size: 1.6rem;
+  .flow li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
-  .ov-form {
+  .flow li + li::before {
+    content: '';
+    width: clamp(16px, 5vw, 40px);
+    height: 2px;
+    background: var(--ok);
+    margin-right: 2px;
+  }
+  .flow span {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
     display: grid;
-    gap: var(--space-3);
+    place-items: center;
+    font-size: 0.72rem;
+    border: 2px solid var(--line-strong);
   }
-  .ov-form input {
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    font-size: clamp(1.5rem, 6vw, 2rem);
-    letter-spacing: 0.4em;
-    text-align: center;
-    padding: 12px 14px;
-    border: 2px solid var(--line-strong, #cbd5e1);
-    border-radius: 12px;
-    background: #ffffff;
-    color: #0f172a;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    outline: none;
+  .flow li.done {
+    color: var(--ok);
   }
-  .ov-form input:focus {
-    border-color: #0b2545;
-    box-shadow: 0 0 0 3px rgba(11, 37, 69, 0.14);
+  .flow li.done span {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #fff;
   }
-  .ov-resend {
+  .flow li.now {
+    color: var(--ink);
+  }
+  .flow li.now span {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .ov-grid {
+    display: grid;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (min-width: 820px) {
+    .ov-grid {
+      grid-template-columns: minmax(0, 1fr) 320px;
+    }
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: clamp(18px, 4vw, 28px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    min-width: 0;
+  }
+  .note {
     display: flex;
     gap: 6px;
     align-items: center;
-    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+    font-size: 0.82rem;
+    color: var(--ink-3);
+  }
+  .summary {
+    gap: 12px;
+  }
+  .summary h2 {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .items li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 0;
+  }
+  .items li + li {
+    border-top: 1px dashed var(--line);
+  }
+  .thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #f8fafc;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: var(--ink-3);
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .it {
+    display: grid;
+    min-width: 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+  .it > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .it small {
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+  .amt {
+    font-weight: 700;
+    font-size: 0.86rem;
+    white-space: nowrap;
+  }
+  .tot {
+    margin: 0;
+    display: grid;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font-size: 0.88rem;
+  }
+  .tot div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tot dt {
+    color: var(--ink-3);
+  }
+  .tot dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .tot .grand dt {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .tot .grand dd {
+    font-weight: 800;
+    font-size: 1.05rem;
+  }
+  .ship {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 0.84rem;
+    color: var(--ink-2);
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    overflow-wrap: anywhere;
+  }
+  .ship :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--accent);
   }
 </style>

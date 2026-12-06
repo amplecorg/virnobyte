@@ -2,322 +2,1321 @@
 import Base from '@/layouts/Base.astro';
 import MembershipCard from '@/components/MembershipCard.astro';
 import Icon from '@/components/Icon.astro';
+import { all, get } from '@/lib/db';
 import { currentMembership, coinBalance, coinHistory } from '@/lib/data';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { formatDate, inr, num } from '@/lib/format';
-import { isOrderCancellable, ordersForUser } from '@/lib/commerce/orders';
+import { isOrderCancellable, orderItems, ordersForUser, type OrderItemRow } from '@/lib/commerce/orders';
+import { coinRules } from '@/lib/commerce/coins';
+import { invoiceEligible } from '@/lib/commerce/invoice';
+import { shippingSummaries } from '@/lib/inventory/stock';
+import {
+  ORDER_STEPS, isOrderActive, orderStatusLabel, orderStatusTone, orderStepIndex, paymentLabel, type StatusTone,
+} from '@/lib/commerce/order-status';
 
 const user = Astro.locals.user!;
 if (user.role === 'admin') return Astro.redirect('/admin');
 const s = getSettings();
 const c = contactInfo(s);
+const rules = coinRules();
 const m = currentMembership(user.id);
 const balance = coinBalance(user.id);
-const history = coinHistory(user.id);
-const myOrders = ordersForUser(user.id);
-const ORDER_STATUS: Record<string, string> = {
-  PENDING_PAYMENT: 'Awaiting payment',
-  AWAITING_OTP: 'Enter code to confirm',
-  CONFIRMED: 'Confirmed',
-  PROCESSING: 'Being prepared',
-  OUT_FOR_DELIVERY: 'Out for delivery',
-  DELIVERED: 'Delivered',
-  CANCELLED: 'Cancelled',
+const history = coinHistory(user.id, 100);
+const coinTotals = get<{ earned: number; used: number }>(
+  'SELECT COALESCE(SUM(CASE WHEN delta > 0 THEN delta END), 0) AS earned, COALESCE(-SUM(CASE WHEN delta < 0 THEN delta END), 0) AS used FROM coin_ledger WHERE user_id = ?',
+  user.id,
+) ?? { earned: 0, used: 0 };
+
+const myOrders = ordersForUser(user.id, 50);
+const items = new Map<number, OrderItemRow[]>(myOrders.map((o) => [o.id, orderItems(o.id)]));
+const shipping = shippingSummaries(myOrders.map((o) => o.id));
+// Products that still exist, for "Buy again".
+const liveSlugs = new Set(
+  all<{ slug: string }>(`SELECT slug FROM products WHERE published = 1`).map((r) => r.slug),
+);
+const group = (status: string) => (status === 'CANCELLED' ? 'cancelled' : status === 'DELIVERED' ? 'delivered' : 'active');
+const counts = {
+  all: myOrders.length,
+  active: myOrders.filter((o) => isOrderActive(o.order_status)).length,
+  delivered: myOrders.filter((o) => o.order_status === 'DELIVERED').length,
+  cancelled: myOrders.filter((o) => o.order_status === 'CANCELLED').length,
 };
+const TONE_ICON: Record<StatusTone, 'clock' | 'box' | 'truck' | 'check' | 'close'> = {
+  wait: 'clock',
+  info: 'box',
+  go: 'truck',
+  good: 'check',
+  bad: 'close',
+};
+
 const visitsLeft = m ? Math.max(0, m.plan.doorstep_visits - m.visits_used) : 0;
 const requested = Astro.url.searchParams.get('requested');
-const STATUS: Record<string, string> = {
+const MEMBER_STATUS: Record<string, string> = {
   pending: 'Awaiting activation',
   active: 'Active',
   expired: 'Expired',
   cancelled: 'Cancelled',
 };
+const initials = user.name
+  .split(/\s+/)
+  .filter(Boolean)
+  .slice(0, 2)
+  .map((w) => w[0]!.toUpperCase())
+  .join('') || 'V';
+const firstName = user.name.split(' ')[0] || 'there';
+const COINS_SHOWN = 8;
 ---
 
-<Base title="My account | Virnobyte" description="Your Virnobyte membership card, coin balance and service visits." noindex>
-  <section class="section">
+<Base title="My account | Virnobyte" description="Your Virnobyte orders, invoices, Virno Coins and membership card." noindex>
+  <section class="acct-page">
     <div class="wrap acct">
-      <header class="head">
-        <div>
-          <span class="eyebrow">My account</span>
-          <h1>Hello, {user.name.split(' ')[0]}</h1>
-        </div>
-        <form method="post" action="/account/logout">
-          <button class="btn btn--ghost btn--sm" type="submit"><Icon name="logout" /> Sign out</button>
-        </form>
-      </header>
-
       {requested && <p class="alert alert--ok" role="status">Your card request has been sent. We will call you on {user.phone || 'your number'} to confirm and activate it.</p>}
 
-      {
-        m ? (
-          <div class="grid-a">
-            <div class="card-col">
-              <MembershipCard
-                planName={m.plan.name}
-                from={m.plan.card_from}
-                to={m.plan.card_to}
-                text={m.plan.card_text}
-                pattern={m.plan.card_pattern}
-                holder={user.name}
-                number={m.card_number}
-                validThru={m.end_date}
-                coins={balance}
-                status={m.status}
-              />
-              <p class="small muted">{s.card.terms}</p>
+      <div class="acct-layout">
+        <aside class="acct-side">
+          <div class="profile">
+            <span class="avatar" aria-hidden="true">{initials}</span>
+            <div class="profile-txt">
+              <p class="hello">Hello,</p>
+              <h1>{firstName}</h1>
+              <p class="profile-meta">{user.email}{user.phone && <><br />+91 {user.phone}</>}</p>
             </div>
-            <dl class="stats">
-              <div>
-                <dt>{s.coins.name}</dt>
-                <dd>{num(balance)}</dd>
-                <span class="small muted">Worth ₹{num(balance * s.coins.valueInr)}</span>
-              </div>
-              <div>
-                <dt>Doorstep visits left</dt>
-                <dd>{m.status === 'active' ? `${visitsLeft} of ${m.plan.doorstep_visits}` : '—'}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{STATUS[m.status]}</dd>
-                {m.end_date && <span class="small muted">{m.status === 'expired' ? 'Expired' : 'Valid until'} {formatDate(m.end_date)}</span>}
-              </div>
-              <div>
-                <dt>Plan</dt>
-                <dd>{m.plan.name}</dd>
-                <a class="small" href="/membership">See plan benefits</a>
-              </div>
-            </dl>
+            <form method="post" action="/account/logout" class="profile-out">
+              <button class="btn btn--ghost btn--sm" type="submit"><Icon name="logout" size={16} /> Sign out</button>
+            </form>
           </div>
-        ) : (
-          <div class="card empty">
-            <h2>You don't have a membership card yet</h2>
-            <p class="muted">Members get a year of free service labour, repair discounts, doorstep visits and {s.coins.name} on their card.</p>
-            <a class="btn" href="/membership">Choose a plan</a>
-          </div>
-        )
-      }
+          <nav class="acct-nav" aria-label="My account">
+            <a href="#orders" data-nav="orders"><Icon name="box" size={18} /><span>My orders</span>{counts.all > 0 && <em>{counts.all}</em>}</a>
+            <a href="#coins" data-nav="coins"><Icon name="coin" size={18} /><span>{rules.name}</span><em>{num(balance)}</em></a>
+            <a href="#membership" data-nav="membership"><Icon name="shield" size={18} /><span>Membership</span></a>
+            <a href="#help" data-nav="help"><Icon name="message" size={18} /><span>Help &amp; support</span></a>
+          </nav>
+        </aside>
 
-      {
-        myOrders.length > 0 && (
-          <section class="card" aria-labelledby="orders-h">
-            <h2 id="orders-h" class="h-sm">My orders</h2>
-            <table class="ledger">
-              <thead>
-                <tr><th scope="col">Date</th><th scope="col">Order</th><th scope="col">Status</th><th scope="col" class="r">Amount</th></tr>
-              </thead>
-              <tbody>
-                {myOrders.map((o) => (
-                  <tr>
-                    <td>{formatDate(o.created_at)}</td>
-                    <td>
-                      <a href={`/order-success?order_id=${encodeURIComponent(o.order_id)}`}>{o.order_id}</a>
-                      <br />
-                      <span class="small muted">{o.product_name}</span>
-                    </td>
-                    <td>
-                      <span class={`ord-pill ord-pill--${String(o.order_status || '').toLowerCase()}`}>
-                        {ORDER_STATUS[o.order_status] ?? o.order_status}
-                      </span>
-                    </td>
-                    <td class="r">
-                      <strong>{inr(o.total_amount)}</strong>
-                      <div class="ord-actions">
-                        {o.invoice_no && (
-                          <a class="ord-btn" href={`/account/invoice/${encodeURIComponent(o.order_id)}`} target="_blank" rel="noopener">Invoice</a>
+        <div class="acct-main">
+          <div class="tiles">
+            <a class="tile" href="#orders">
+              <span class="tile-ic tile-ic--blue"><Icon name="truck" size={20} /></span>
+              <span class="tile-n">{counts.active}</span>
+              <span class="tile-l">Active order{counts.active === 1 ? '' : 's'}</span>
+            </a>
+            <a class="tile" href="#coins">
+              <span class="tile-ic tile-ic--gold"><Icon name="coin" size={20} /></span>
+              <span class="tile-n">{num(balance)}</span>
+              <span class="tile-l">{rules.name} · ₹{num(balance * rules.valueInr)}</span>
+            </a>
+            <a class="tile" href="#membership">
+              <span class="tile-ic tile-ic--green"><Icon name="shield" size={20} /></span>
+              <span class="tile-n tile-n--sm">{m ? MEMBER_STATUS[m.status] : 'No card'}</span>
+              <span class="tile-l">{m ? m.plan.name : 'Membership'}</span>
+            </a>
+            <a class="tile" href="#orders">
+              <span class="tile-ic tile-ic--slate"><Icon name="receipt" size={20} /></span>
+              <span class="tile-n">{counts.delivered}</span>
+              <span class="tile-l">Delivered</span>
+            </a>
+          </div>
+
+          {/* ── Orders ─────────────────────────────────────────── */}
+          <section id="orders" class="panel" aria-labelledby="orders-h" data-section>
+            <div class="panel-head">
+              <h2 id="orders-h">My orders</h2>
+              {
+                myOrders.length > 0 && (
+                  <div class="filters" role="group" aria-label="Show orders">
+                    <button type="button" class="chip-f" aria-pressed="true" data-filter="all">All <span>{counts.all}</span></button>
+                    <button type="button" class="chip-f" aria-pressed="false" data-filter="active">Active <span>{counts.active}</span></button>
+                    <button type="button" class="chip-f" aria-pressed="false" data-filter="delivered">Delivered <span>{counts.delivered}</span></button>
+                    <button type="button" class="chip-f" aria-pressed="false" data-filter="cancelled">Cancelled <span>{counts.cancelled}</span></button>
+                  </div>
+                )
+              }
+            </div>
+
+            {
+              myOrders.length ? (
+                <div class="orders">
+                  {myOrders.map((o) => {
+                    const lines = items.get(o.id) ?? [];
+                    const tone = orderStatusTone(o.order_status);
+                    const step = orderStepIndex(o.order_status);
+                    const ship = shipping.get(o.id);
+                    const isMembership = o.kind === 'membership';
+                    const again = lines.find((l) => liveSlugs.has(l.product_slug));
+                    const help = c.whatsappUrl(`Hi, I need help with my order ${o.order_id}.`);
+                    return (
+                      <article class="ord" data-group={group(o.order_status)}>
+                        <header class="ord-head">
+                          <div class="ord-ref">
+                            <span class="ord-date">Placed on {formatDate(o.created_at)}</span>
+                            <span class="ord-id">Order {o.order_id}</span>
+                          </div>
+                          <span class={`ord-status tone-${tone}`}>
+                            <Icon name={TONE_ICON[tone]} size={15} />
+                            {orderStatusLabel(o.order_status)}
+                          </span>
+                        </header>
+
+                        {!isMembership && step >= 0 && (
+                          <ol class="track" aria-label={`Progress: ${orderStatusLabel(o.order_status)}`}>
+                            {ORDER_STEPS.map((label, i) => (
+                              <li class:list={[{ done: i <= step, now: i === step }]} aria-current={i === step ? 'step' : undefined}>
+                                <span class="dot">{i <= step && <Icon name="check" size={11} />}</span>
+                                <span class="lbl">{label}</span>
+                              </li>
+                            ))}
+                          </ol>
                         )}
-                        {isOrderCancellable(o.order_status) && (
-                          <a class="ord-btn ord-btn--danger" href={`/order-cancel?order_id=${encodeURIComponent(o.order_id)}`}>Cancel order</a>
+                        {o.order_status === 'CANCELLED' && (
+                          <p class="ord-note ord-note--bad">
+                            This order was cancelled.{o.coins_used > 0 && ` ${num(o.coins_used)} ${rules.name} went back to your balance.`}
+                          </p>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        {o.order_status === 'PENDING_PAYMENT' && (
+                          <p class="ord-note">Payment not received yet. Unpaid orders are cancelled automatically after 24 hours.</p>
+                        )}
+                        {ship && ship.detail && o.order_status !== 'CANCELLED' && (
+                          <p class="ord-note ord-note--ship"><Icon name="truck" size={16} /> {ship.label}: {ship.detail}</p>
+                        )}
+
+                        <ul class="ord-items">
+                          {lines.length ? (
+                            lines.map((l) => (
+                              <li>
+                                <span class="thumb">
+                                  {l.image ? <img src={l.image} alt="" loading="lazy" decoding="async" width="64" height="64" /> : <Icon name="box" size={22} />}
+                                </span>
+                                <span class="it-txt">
+                                  {liveSlugs.has(l.product_slug) ? <a href={`/products/${l.product_slug}`}>{l.product_name}</a> : <span>{l.product_name}</span>}
+                                  <small>Qty {l.quantity} · {inr(l.unit_price)} each</small>
+                                </span>
+                                <span class="it-amt">{inr(l.line_total)}</span>
+                              </li>
+                            ))
+                          ) : (
+                            <li>
+                              <span class="thumb"><Icon name={isMembership ? 'shield' : 'box'} size={22} /></span>
+                              <span class="it-txt"><span>{o.product_name}</span>{isMembership && <small>Membership card</small>}</span>
+                              <span class="it-amt">{inr(o.total_amount)}</span>
+                            </li>
+                          )}
+                        </ul>
+
+                        <footer class="ord-foot">
+                          <div class="ord-total">
+                            <span>Order total</span>
+                            <strong>{inr(o.total_amount)}</strong>
+                            <small>{paymentLabel(o)}{o.coins_used > 0 && ` · ${num(o.coins_used)} coins used`}</small>
+                          </div>
+                          <div class="ord-actions">
+                            <a class="act" href={`/order-success?order_id=${encodeURIComponent(o.order_id)}`}>View details</a>
+                            {(o.invoice_no || invoiceEligible(o)) && (
+                              <a class="act" href={`/account/invoice/${encodeURIComponent(o.order_id)}`} target="_blank" rel="noopener"><Icon name="receipt" size={15} /> Invoice</a>
+                            )}
+                            {again && !isOrderActive(o.order_status) && (
+                              <a class="act" href={`/products/${again.product_slug}`}><Icon name="rotate" size={15} /> Buy again</a>
+                            )}
+                            <a class="act act--quiet" href={help} target="_blank" rel="noopener">Help</a>
+                            {isOrderCancellable(o.order_status) && (
+                              <a class="act act--danger" href={`/order-cancel?order_id=${encodeURIComponent(o.order_id)}`}>Cancel order</a>
+                            )}
+                          </div>
+                        </footer>
+                      </article>
+                    );
+                  })}
+                  <p class="orders-empty" data-filter-empty hidden>No orders here.</p>
+                </div>
+              ) : (
+                <div class="empty">
+                  <span class="empty-ic"><Icon name="cart" size={28} /></span>
+                  <h3>No orders yet</h3>
+                  <p class="muted">Tested laptops, desktops, CCTV kits and accessories, delivered across India.</p>
+                  <a class="btn" href="/products">Start shopping</a>
+                </div>
+              )
+            }
           </section>
-        )
-      }
 
-      <section class="card" aria-labelledby="hist-h">
-        <h2 id="hist-h" class="h-sm">Coin history</h2>
-        {
-          history.length ? (
-            <table class="ledger">
-              <thead>
-                <tr><th scope="col">Date</th><th scope="col">Details</th><th scope="col" class="r">Coins</th></tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr>
-                    <td>{formatDate(h.created_at)}</td>
-                    <td>{h.reason}</td>
-                    <td class:list={['r', h.delta > 0 ? 'plus' : 'minus']}>{h.delta > 0 ? '+' : '−'}{num(Math.abs(h.delta))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p class="muted">No coin activity yet. Coins appear here when your card is activated.</p>
-          )
-        }
-      </section>
+          {/* ── Virno Coins ────────────────────────────────────── */}
+          <section id="coins" class="panel" aria-labelledby="coins-h" data-section>
+            <div class="panel-head"><h2 id="coins-h">{rules.name}</h2></div>
+            <div class="wallet">
+              <div class="wallet-bal">
+                <span class="wallet-coin" aria-hidden="true"><Icon name="coin" size={26} /></span>
+                <div>
+                  <p class="wallet-l">Your balance</p>
+                  <p class="wallet-n">{num(balance)} <span>coins</span></p>
+                  <p class="wallet-v">Worth {inr(balance * rules.valueInr)} on your next order</p>
+                </div>
+              </div>
+              <dl class="wallet-sum">
+                <div><dt>Earned</dt><dd class="plus">+{num(coinTotals.earned)}</dd></div>
+                <div><dt>Used</dt><dd>−{num(coinTotals.used)}</dd></div>
+              </dl>
+              {balance > 0 && rules.enabled && <a class="btn btn--sm wallet-cta" href="/products">Shop &amp; use coins</a>}
+            </div>
+            <ul class="how">
+              <li><Icon name="shield" size={18} /><span><strong>Get coins</strong> with a Virnobyte membership card{m ? '' : <> — <a href="/membership">see plans</a></>}.</span></li>
+              <li><Icon name="cart" size={18} /><span><strong>Use them at checkout</strong>{rules.maxPercent > 0 ? ` for up to ${rules.maxPercent}% of an order` : ''}{rules.minOrder > 0 ? ` over ${inr(rules.minOrder)}` : ''}.</span></li>
+              <li><Icon name="coin" size={18} /><span><strong>1 coin = {inr(rules.valueInr)}</strong>. Coins from a cancelled order come back to you.</span></li>
+            </ul>
+            {
+              history.length ? (
+                <>
+                  <h3 class="sub-h">Coin history</h3>
+                  <ol class="coin-list">
+                    {history.map((h, i) => (
+                      <li class:list={[{ more: i >= COINS_SHOWN }]}>
+                        <span class:list={['coin-ic', h.delta > 0 ? 'in' : 'out']} aria-hidden="true">{h.delta > 0 ? '+' : '−'}</span>
+                        <span class="coin-txt">
+                          <span>{h.reason}</span>
+                          <small>{formatDate(h.created_at)}</small>
+                        </span>
+                        <span class:list={['coin-amt', h.delta > 0 ? 'plus' : 'minus']}>{h.delta > 0 ? '+' : '−'}{num(Math.abs(h.delta))}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {history.length > COINS_SHOWN && (
+                    <button type="button" class="more-btn" data-more-coins>Show all {history.length} entries</button>
+                  )}
+                </>
+              ) : (
+                <p class="muted small">No coin activity yet. Coins show up here once your card is active.</p>
+              )
+            }
+          </section>
 
-      <section class="card help">
-        <h2 class="h-sm">Need a technician?</h2>
-        <p class="muted">Book a doorstep visit or bring your device to our {c.locality} workshop. Mention your card number.</p>
-        <div class="btn-row">
-          <a class="btn" href="/contact#book">Book a Service</a>
-          <a class="btn btn--ghost" href={c.whatsappUrl(m ? `Hi, I'm a member (card ${m.card_number}). I need help with` : undefined)} rel="noopener" target="_blank"><Icon name="whatsapp" /> WhatsApp</a>
+          {/* ── Membership ─────────────────────────────────────── */}
+          <section id="membership" class="panel" aria-labelledby="mem-h" data-section>
+            <div class="panel-head"><h2 id="mem-h">Membership</h2></div>
+            {
+              m ? (
+                <div class="mem">
+                  <div class="mem-card">
+                    <MembershipCard
+                      planName={m.plan.name}
+                      from={m.plan.card_from}
+                      to={m.plan.card_to}
+                      text={m.plan.card_text}
+                      pattern={m.plan.card_pattern}
+                      holder={user.name}
+                      number={m.card_number}
+                      validThru={m.end_date}
+                      coins={balance}
+                      status={m.status}
+                    />
+                    <p class="small muted">{s.card.terms}</p>
+                  </div>
+                  <dl class="mem-stats">
+                    <div><dt>Status</dt><dd>{MEMBER_STATUS[m.status]}</dd>{m.end_date && <small>{m.status === 'expired' ? 'Expired' : 'Valid until'} {formatDate(m.end_date)}</small>}</div>
+                    <div><dt>Doorstep visits left</dt><dd>{m.status === 'active' ? `${visitsLeft} of ${m.plan.doorstep_visits}` : '—'}</dd></div>
+                    <div><dt>Plan</dt><dd>{m.plan.name}</dd><a class="small" href="/membership">See plan benefits</a></div>
+                  </dl>
+                </div>
+              ) : (
+                <div class="empty empty--row">
+                  <span class="empty-ic"><Icon name="shield" size={26} /></span>
+                  <div>
+                    <h3>No membership card yet</h3>
+                    <p class="muted">Members get a year of free service labour, repair discounts, doorstep visits and {rules.name} on their card.</p>
+                  </div>
+                  <a class="btn" href="/membership">Choose a plan</a>
+                </div>
+              )
+            }
+          </section>
+
+          {/* ── Help ───────────────────────────────────────────── */}
+          <section id="help" class="panel" aria-labelledby="help-h" data-section>
+            <div class="panel-head"><h2 id="help-h">Help &amp; support</h2></div>
+            <div class="help">
+              <a class="help-tile" href="/contact#book"><Icon name="wrench" size={20} /><span><strong>Book a technician</strong><small>Doorstep visit or {c.locality} workshop</small></span></a>
+              <a class="help-tile" href={c.whatsappUrl(m ? `Hi, I'm a member (card ${m.card_number}). I need help with` : undefined)} target="_blank" rel="noopener"><Icon name="whatsapp" size={20} /><span><strong>Chat on WhatsApp</strong><small>Quick answers about orders</small></span></a>
+              <a class="help-tile" href={c.tel}><Icon name="phone" size={20} /><span><strong>Call us</strong><small>{c.phone}</small></span></a>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
   </section>
 </Base>
 
 <style>
+  .acct-page {
+    padding-block: clamp(16px, 3vw, 40px) clamp(32px, 5vw, 72px);
+  }
   .acct {
     display: grid;
-    gap: var(--space-6);
-    max-width: calc(1200px + 2 * var(--gutter));
+    gap: 16px;
+    max-width: calc(1240px + 2 * var(--gutter));
   }
-  .head {
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
-    gap: var(--space-4);
-    flex-wrap: wrap;
-  }
-  .head h1 {
-    font-size: var(--fs-title);
-  }
-  .grid-a {
+  .acct-layout {
     display: grid;
-    gap: var(--space-6);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (min-width: 1024px) {
+    .acct-layout {
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 28px;
+    }
+    .acct-side {
+      position: sticky;
+      top: calc(var(--header-h) + 16px);
+    }
+  }
+  .acct-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    min-width: 0;
+  }
+
+  /* Profile + nav */
+  .acct-side {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .profile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px;
     align-items: center;
+    padding: 18px;
+    border-radius: 18px;
+    background: linear-gradient(150deg, #0b2545 0%, #12396a 60%, #0f4c81 100%);
+    color: #fff;
   }
-  .card-col {
+  .avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
     display: grid;
-    gap: var(--space-3);
-    justify-items: start;
+    place-items: center;
+    background: rgb(255 255 255 / 0.16);
+    border: 2px solid rgb(255 255 255 / 0.35);
+    font-weight: 800;
+    font-size: 1.2rem;
   }
-  .stats {
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+  .hello {
+    font-size: 0.8rem;
+    color: rgb(255 255 255 / 0.75);
   }
-  .stats div {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: var(--space-4) var(--space-5);
+  .profile h1 {
+    font-size: 1.35rem;
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
+  .profile-meta {
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: rgb(255 255 255 / 0.78);
+    overflow-wrap: anywhere;
+  }
+  .profile-out {
+    grid-column: 1 / -1;
+  }
+  .profile-out .btn {
+    --btn-fg: #fff;
+    --btn-bd: rgb(255 255 255 / 0.4);
+    width: 100%;
+  }
+  .profile-out .btn:hover {
+    --btn-bg: rgb(255 255 255 / 0.12);
+    --btn-bd: #fff;
+    --btn-fg: #fff;
+  }
+  .acct-nav {
     display: grid;
     gap: 2px;
-    align-content: start;
+    padding: 6px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
   }
-  .stats dt {
-    font-size: var(--fs-small);
-    color: var(--ink-3);
+  .acct-nav a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    color: var(--ink-2);
+    font-weight: 650;
+    font-size: 0.92rem;
+    text-decoration: none;
   }
-  .stats dd {
-    margin: 0;
-    font-size: clamp(1.375rem, 1.1rem + 1vw, 2rem);
+  .acct-nav a span {
+    flex: 1;
+  }
+  .acct-nav em {
+    font-style: normal;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2f6;
+    color: var(--ink-2);
+  }
+  .acct-nav a:hover {
+    background: #f4f6f9;
+    color: var(--ink);
+  }
+  .acct-nav a.is-on {
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  @media (max-width: 1023px) {
+    .profile {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .profile-out {
+      grid-column: auto;
+    }
+    .profile-out .btn {
+      width: auto;
+    }
+    /* Phone / tablet: the section links become a sticky, swipeable tab bar. */
+    .acct-nav {
+      position: sticky;
+      top: var(--header-h);
+      z-index: 5;
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 6px;
+      border-radius: 14px;
+      box-shadow: 0 6px 16px -12px rgb(11 23 36 / 0.4);
+    }
+    .acct-nav::-webkit-scrollbar {
+      display: none;
+    }
+    .acct-nav a {
+      flex: none;
+      min-height: 40px;
+      padding: 6px 12px;
+      white-space: nowrap;
+    }
+  }
+  @media (max-width: 520px) {
+    .profile {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding: 16px;
+    }
+    .profile-out {
+      grid-column: 1 / -1;
+    }
+    .profile-out .btn {
+      width: 100%;
+    }
+  }
+
+  /* Stat tiles */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 760px) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .tile {
+    display: grid;
+    gap: 2px;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+    min-width: 0;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  }
+  .tile:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+  .tile-ic {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 6px;
+  }
+  .tile-ic--blue {
+    background: #e8f1fc;
+    color: #0a5fc2;
+  }
+  .tile-ic--gold {
+    background: #fdf3dc;
+    color: #a16207;
+  }
+  .tile-ic--green {
+    background: #e6f6ee;
+    color: #0f7a52;
+  }
+  .tile-ic--slate {
+    background: #eef2f6;
+    color: #364657;
+  }
+  .tile-n {
+    font-size: 1.5rem;
     font-weight: 800;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
+    line-height: 1.15;
   }
-  @media (min-width: 960px) {
-    .grid-a {
-      grid-template-columns: minmax(320px, 440px) 1fr;
-      gap: var(--space-7);
-    }
+  .tile-n--sm {
+    font-size: 1.05rem;
+    line-height: 1.5;
   }
-  .empty,
-  .help {
-    display: grid;
-    gap: var(--space-3);
-    justify-items: start;
-  }
-  .h-sm {
-    font-size: 1.25rem;
-    margin-bottom: var(--space-3);
-  }
-  .ledger {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--fs-small);
-  }
-  .ledger th,
-  .ledger td {
-    text-align: left;
-    padding: 10px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-  .ledger th {
+  .tile-l {
+    font-size: 0.8rem;
     color: var(--ink-3);
-    font-weight: 600;
-  }
-  .r {
-    text-align: right !important;
-    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .plus {
-    color: var(--ok);
-    font-weight: 700;
+
+  /* Panels */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: clamp(16px, 3vw, 24px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    scroll-margin-top: calc(var(--header-h) + 70px);
+    min-width: 0;
   }
-  .ord-pill {
-    display: inline-block;
-    padding: 3px 10px;
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-head h2 {
+    font-size: 1.25rem;
+  }
+  .sub-h {
+    font-size: 0.95rem;
+    margin-top: 4px;
+  }
+
+  /* Order filters */
+  .filters {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+  .chip-f {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 12px;
     border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    background: #e2e8f0;
-    color: #0f172a;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-weight: 650;
+    font-size: 0.85rem;
+    cursor: pointer;
   }
-  .ord-pill--confirmed,
-  .ord-pill--delivered {
+  .chip-f span {
+    font-size: 0.72rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef2f6;
+  }
+  .chip-f[aria-pressed='true'] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+  .chip-f[aria-pressed='true'] span {
+    background: rgb(255 255 255 / 0.2);
+  }
+
+  /* Order cards */
+  .orders {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ord {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    display: grid;
+    min-width: 0;
+  }
+  .ord-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--line);
+  }
+  .ord-ref {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  .ord-date {
+    font-size: 0.78rem;
+    color: var(--ink-3);
+  }
+  .ord-id {
+    font-weight: 700;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+  }
+  .ord-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .tone-wait {
+    background: #fdf3dc;
+    color: #8a5300;
+  }
+  .tone-info {
+    background: #e8f1fc;
+    color: #0a4f9e;
+  }
+  .tone-go {
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .tone-good {
     background: #dcfce7;
     color: #166534;
   }
-  .ord-pill--cancelled {
+  .tone-bad {
     background: #fee2e2;
     color: #991b1b;
   }
+
+  /* Progress tracker */
+  .track {
+    list-style: none;
+    margin: 0;
+    padding: 16px 16px 4px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .track li {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+  .track li::before {
+    content: '';
+    position: absolute;
+    top: 9px;
+    right: 50%;
+    width: 100%;
+    height: 3px;
+    background: var(--line);
+    z-index: 0;
+  }
+  .track li:first-child::before {
+    display: none;
+  }
+  .track li.done::before {
+    background: var(--ok);
+  }
+  .dot {
+    position: relative;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border: 2px solid var(--line-strong);
+    color: #fff;
+  }
+  .track li.done .dot {
+    background: var(--ok);
+    border-color: var(--ok);
+  }
+  .track li.now .dot {
+    box-shadow: 0 0 0 4px #dcfce7;
+  }
+  .lbl {
+    font-size: 0.72rem;
+    color: var(--ink-3);
+    line-height: 1.25;
+  }
+  .track li.done .lbl {
+    color: var(--ink-2);
+  }
+  .track li.now .lbl {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  @media (max-width: 420px) {
+    .lbl {
+      font-size: 0.66rem;
+    }
+  }
+
+  .ord-note {
+    margin: 12px 16px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fdf3dc;
+    color: #6b4200;
+    font-size: 0.85rem;
+  }
+  .ord-note--bad {
+    background: #fef2f2;
+    color: #991b1b;
+  }
+  .ord-note--ship {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: #ede9fe;
+    color: #4c1d95;
+    overflow-wrap: anywhere;
+  }
+  .ord-items {
+    list-style: none;
+    margin: 0;
+    padding: 8px 16px;
+    display: grid;
+  }
+  .ord-items li {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 0;
+  }
+  .ord-items li + li {
+    border-top: 1px dashed var(--line);
+  }
+  .thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #f8fafc;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: var(--ink-3);
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .it-txt {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .it-txt a,
+  .it-txt > span {
+    color: var(--ink);
+    text-decoration: none;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .it-txt a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .it-txt small {
+    color: var(--ink-3);
+    font-weight: 500;
+    font-size: 0.78rem;
+  }
+  .it-amt {
+    font-weight: 700;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ord-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .ord-total {
+    display: grid;
+    gap: 0;
+  }
+  .ord-total span {
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+  .ord-total strong {
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .ord-total small {
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
   .ord-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-    margin-top: 6px;
     flex-wrap: wrap;
+    gap: 8px;
   }
-  .ord-btn {
+  .act {
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
-    border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 0.78rem;
-    font-weight: 600;
+    gap: 6px;
+    min-height: 38px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.84rem;
+    font-weight: 700;
     text-decoration: none;
+    white-space: nowrap;
   }
-  .ord-btn:hover {
-    background: #f8fafc;
+  .act:hover {
+    border-color: var(--ink);
+    color: var(--ink);
   }
-  .ord-btn--danger {
+  .act--quiet {
+    border-color: transparent;
+    color: var(--accent);
+    padding-inline: 8px;
+  }
+  .act--quiet:hover {
+    border-color: transparent;
+    color: var(--accent-hover);
+    text-decoration: underline;
+  }
+  .act--danger {
     border-color: #fecaca;
     background: #fef2f2;
     color: #b91c1c;
   }
-  .ord-btn--danger:hover {
-    background: #fee2e2;
+  .act--danger:hover {
+    border-color: #b91c1c;
+    color: #991b1b;
   }
+  @media (max-width: 560px) {
+    .ord-foot {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .ord-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .act {
+      justify-content: center;
+    }
+    .act--danger {
+      grid-column: 1 / -1;
+    }
+  }
+  .orders-empty {
+    text-align: center;
+    color: var(--ink-3);
+    padding: 20px;
+  }
+
+  /* Empty states */
+  .empty {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 10px;
+    padding: 24px 12px;
+  }
+  .empty-ic {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  .empty h3 {
+    font-size: 1.05rem;
+  }
+  .empty--row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    text-align: left;
+    justify-items: start;
+    align-items: center;
+    gap: 16px;
+  }
+  @media (max-width: 640px) {
+    .empty--row {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      text-align: center;
+    }
+  }
+
+  /* Wallet */
+  .wallet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding: 18px;
+    border-radius: 16px;
+    background:
+      radial-gradient(400px 160px at 100% 0%, rgb(242 179 61 / 0.35), transparent 70%),
+      linear-gradient(135deg, #1c1404 0%, #3b2a06 100%);
+    color: #fff;
+  }
+  .wallet-bal {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+  }
+  .wallet-coin {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--coin);
+    color: #3b2a06;
+    box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.15);
+  }
+  .wallet-l {
+    font-size: 0.8rem;
+    color: rgb(255 255 255 / 0.72);
+  }
+  .wallet-n {
+    font-size: clamp(1.6rem, 1.2rem + 2vw, 2.2rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .wallet-n span {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: rgb(255 255 255 / 0.72);
+    letter-spacing: 0;
+  }
+  .wallet-v {
+    font-size: 0.82rem;
+    color: #fcd889;
+  }
+  .wallet-sum {
+    margin: 0;
+    display: flex;
+    gap: 20px;
+  }
+  .wallet-sum dt {
+    font-size: 0.75rem;
+    color: rgb(255 255 255 / 0.7);
+  }
+  .wallet-sum dd {
+    margin: 0;
+    font-weight: 800;
+    font-size: 1.1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .wallet-sum .plus {
+    color: #86efac;
+  }
+  .wallet-cta {
+    grid-column: 1 / -1;
+    justify-self: start;
+    --btn-bg: var(--coin);
+    --btn-bd: var(--coin);
+    --btn-fg: #2a1d03;
+  }
+  .wallet-cta:hover {
+    --btn-bg: #f7c768;
+    --btn-bd: #f7c768;
+    --btn-fg: #2a1d03;
+  }
+  @media (max-width: 560px) {
+    .wallet {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .wallet-sum {
+      padding-top: 12px;
+      border-top: 1px solid rgb(255 255 255 / 0.15);
+    }
+    .wallet-cta {
+      justify-self: stretch;
+    }
+  }
+  .how {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 760px) {
+    .how {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .how li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fafbfc;
+    border: 1px solid var(--line);
+    font-size: 0.85rem;
+    color: var(--ink-2);
+  }
+  .how :global(svg) {
+    flex: none;
+    color: #a16207;
+    margin-top: 1px;
+  }
+  .how strong {
+    color: var(--ink);
+  }
+  .coin-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .coin-list li {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 0;
+  }
+  .coin-list li + li {
+    border-top: 1px solid var(--line);
+  }
+  .coin-list li.more {
+    display: none;
+  }
+  .coin-list.show-all li.more {
+    display: grid;
+  }
+  .coin-ic {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+  }
+  .coin-ic.in {
+    background: #dcfce7;
+    color: var(--ok);
+  }
+  .coin-ic.out {
+    background: #fee2e2;
+    color: var(--danger);
+  }
+  .coin-txt {
+    display: grid;
+    min-width: 0;
+    font-size: 0.9rem;
+  }
+  .coin-txt small {
+    color: var(--ink-3);
+    font-size: 0.78rem;
+  }
+  .coin-amt {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .plus {
+    color: var(--ok);
   }
   .minus {
     color: var(--danger);
+  }
+  .more-btn {
+    justify-self: center;
+    min-height: 40px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
     font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  /* Membership */
+  .mem {
+    display: grid;
+    gap: 20px;
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .mem {
+      grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+    }
+  }
+  .mem-card {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mem-stats {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .mem-stats div {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 2px;
+  }
+  .mem-stats dt {
+    font-size: 0.78rem;
+    color: var(--ink-3);
+  }
+  .mem-stats dd {
+    margin: 0;
+    font-weight: 800;
+    font-size: 1.1rem;
+  }
+  .mem-stats small {
+    font-size: 0.78rem;
+    color: var(--ink-3);
+  }
+
+  /* Help */
+  .help {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 760px) {
+    .help {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .help-tile {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+    min-width: 0;
+  }
+  .help-tile:hover {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  .help-tile :global(svg) {
+    flex: none;
+    color: var(--accent);
+  }
+  .help-tile span {
+    display: grid;
+    min-width: 0;
+  }
+  .help-tile strong {
+    font-size: 0.92rem;
+  }
+  .help-tile small {
+    font-size: 0.78rem;
+    color: var(--ink-3);
   }
 </style>
+
+<script>
+  // Order filters (All / Active / Delivered / Cancelled).
+  const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const orders = [...document.querySelectorAll<HTMLElement>('.ord')];
+  const emptyMsg = document.querySelector<HTMLElement>('[data-filter-empty]');
+  for (const chip of chips) {
+    chip.addEventListener('click', () => {
+      const f = chip.dataset.filter;
+      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+      let shown = 0;
+      for (const o of orders) {
+        const on = f === 'all' || o.dataset.group === f;
+        o.hidden = !on;
+        if (on) shown++;
+      }
+      if (emptyMsg) emptyMsg.hidden = shown > 0;
+    });
+  }
+
+  // Coin history: show the rest on request.
+  document.querySelector<HTMLButtonElement>('[data-more-coins]')?.addEventListener('click', (e) => {
+    document.querySelector('.coin-list')?.classList.add('show-all');
+    (e.currentTarget as HTMLElement).remove();
+  });
+
+  // Highlight the section in view in the account menu.
+  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>('[data-nav]')].map((a) => [a.dataset.nav!, a]));
+  const nav = document.querySelector<HTMLElement>('.acct-nav');
+  if ('IntersectionObserver' in window && links.size) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          links.forEach((a, k) => a.classList.toggle('is-on', k === en.target.id));
+          const on = links.get(en.target.id);
+          // Keep the active tab visible in the swipeable bar on phones.
+          if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - 12, behavior: 'smooth' });
+        }
+      },
+      { rootMargin: '-35% 0px -60% 0px' },
+    );
+    document.querySelectorAll('[data-section]').forEach((s) => io.observe(s));
+  }
+</script>

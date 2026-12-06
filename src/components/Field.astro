@@ -20,6 +20,10 @@ interface Props {
   max?: number;
   step?: number | string;
   class?: string;
+  /** Fixed text shown inside the start of the box, e.g. "+91". */
+  prefix?: string;
+  /** A link shown at the end of the label row, e.g. "Forgot password?". */
+  aside?: { href: string; label: string };
 }
 const p = Astro.props;
 const id = `f-${p.name}-${Math.random().toString(36).slice(2, 7)}`;
@@ -38,10 +42,33 @@ const opts = (p.options ?? []).map((o) => (typeof o === 'string' ? { value: o, l
 ---
 
 <div class:list={['field', p.class]} data-invalid={p.error ? '' : undefined}>
-  <label for={id}>{p.label}{!p.required && <span class="muted"> (optional)</span>}</label>
+  {
+    p.aside ? (
+      <div class="field-labelrow">
+        <label for={id}>{p.label}{!p.required && <span class="muted"> (optional)</span>}</label>
+        <a class="field-aside" href={p.aside.href}>{p.aside.label}</a>
+      </div>
+    ) : (
+      <label for={id}>{p.label}{!p.required && <span class="muted"> (optional)</span>}</label>
+    )
+  }
   {p.hint && <span class="hint" id={`${id}-hint`}>{p.hint}</span>}
   {
-    p.type === 'textarea' ? (
+    p.prefix && p.type !== 'textarea' && p.type !== 'select' ? (
+      <div class="input-affix">
+        <span class="input-prefix" aria-hidden="true">{p.prefix}</span>
+        <input
+          {...common}
+          type={p.type ?? 'text'}
+          value={p.value ?? undefined}
+          autocomplete={p.autocomplete}
+          pattern={p.pattern}
+          placeholder={p.placeholder}
+          minlength={p.minlength}
+          inputmode={p.inputmode}
+        />
+      </div>
+    ) : p.type === 'textarea' ? (
       <textarea {...common} rows={p.rows ?? 4} placeholder={p.placeholder} minlength={p.minlength}>{p.value ?? ''}</textarea>
     ) : p.type === 'select' ? (
       <select {...common}>

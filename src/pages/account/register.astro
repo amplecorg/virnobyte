@@ -2,6 +2,8 @@
 import Auth from '@/layouts/Auth.astro';
 import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
+import OtpEntry from '@/components/OtpEntry.astro';
+import Icon from '@/components/Icon.astro';
 import { createSession, maskEmail, rateLimit, registerCustomerWithHash, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
 import { hashPassword } from '@/lib/password';
 import { validateEmailStrict, validateIndianPhone } from '@/lib/validation';
@@ -22,6 +24,8 @@ let otpChannel: OtpChannel = 'sms';
 let sentTo = '';
 let devCode: string | undefined = undefined;
 let infoMsg = '';
+/** Seconds before "Resend" unlocks: a code was just sent, so the server's 60-second cooldown applies. */
+let resendIn = 0;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -63,9 +67,10 @@ if (Astro.request.method === 'POST') {
     if (!res.ok) {
       errors.form = res.error || 'Could not resend OTP.';
     } else {
-      infoMsg = 'A new 6-digit OTP has been sent.';
+      infoMsg = 'A new 6-digit code has been sent.';
       sentTo = res.sentTo || sentTo;
       devCode = res.devCode;
+      resendIn = 60;
     }
   } else {
     values.name = String(form.get('name') ?? '').trim();
@@ -115,6 +120,7 @@ if (Astro.request.method === 'POST') {
         otpStep = true;
         sentTo = res.sentTo || maskEmail(values.email);
         devCode = res.devCode;
+        resendIn = 60;
       }
     }
   }
@@ -123,84 +129,68 @@ if (Astro.request.method === 'POST') {
 
 <Auth
   title={isCheckout ? 'Create an account to order | Virnobyte' : 'Create an account | Virnobyte'}
-  heading={plan ? `Get the ${plan.name} card` : isCheckout ? 'Create your account to order' : 'Create your account'}
+  heading={otpStep ? 'Verify your account' : plan ? `Get the ${plan.name} card` : isCheckout ? 'Create your account to order' : 'Create your account'}
   lede={
-    plan
-      ? 'Create an account, then pay online and your card is active straight away.'
-      : isCheckout
-        ? 'Create an account to complete your checkout and track doorstep delivery.'
-        : 'Track your membership card, coins and service visits.'
+    otpStep
+      ? undefined
+      : plan
+        ? 'Create an account, then pay online and your card is active straight away.'
+        : isCheckout
+          ? 'It takes a minute. Then pay and track your delivery here.'
+          : 'Track orders, download GST invoices and collect Virno Coins.'
   }
+  tab={otpStep ? null : 'signup'}
+  next={safeNext}
+  checkout={!!isCheckout}
 >
-  {isCheckout && (
-    <div style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.9rem;">
-      🛒 <strong>Fast Checkout:</strong> Create your account to place this order and track your delivery.
-    </div>
-  )}
   {errors.form && <p class="alert alert--error" role="alert">{errors.form}</p>}
   {infoMsg && <p class="alert alert--ok" role="status">{infoMsg}</p>}
-  {otpStep ? (
-    <div>
-      <p class="alert alert--ok" role="status">
-        We sent a 6-digit verification OTP to <strong>{sentTo}</strong>. Enter it below to complete your account registration.
-      </p>
-      {devCode && (
-        <div class="alert" style="margin-top: 0.75rem; background: #e0f2fe; border-color: #7dd3fc; color: #0369a1;">
-          <strong>Testing on this computer only:</strong> your 6-digit OTP is <strong>{devCode}</strong>.
-        </div>
-      )}
-      <form method="post" novalidate style="margin-top: 1rem;">
-        <input type="hidden" name="action" value="verify" />
-        <input type="hidden" name="email" value={values.email} />
-        <Field
-          label="6-Digit Verification OTP"
-          name="otp"
-          type="text"
-          required
-          autocomplete="one-time-code"
-          value={otp}
-          error={errors.otp}
-          hint="Valid for 10 minutes. Check your email inbox/spam or SMS."
-        />
-        <button class="btn btn--block" type="submit">Verify OTP &amp; Create Account</button>
-      </form>
-      <form method="post" style="margin-top: 0.75rem;">
-        <input type="hidden" name="action" value="resend" />
-        <input type="hidden" name="email" value={values.email} />
-        <div class="otp-channel" style="margin-bottom: 0.5rem;">
-          <span class="otp-channel-label">Resend OTP via</span>
-          <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
-          </div>
-        </div>
-        <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button>
-      </form>
-      <p class="small muted" style="margin-top: 1rem;">
-        <a href={Astro.url.pathname + Astro.url.search}>Change registration details</a>
-      </p>
-    </div>
-  ) : (
-    <>
-      <GoogleButton next={plan ? `/membership/checkout/${plan.id}` : safeNext} />
-      <form method="post" novalidate>
-        <input type="hidden" name="action" value="start" />
-        <Field label="Full name" name="name" required autocomplete="name" value={values.name} error={errors.name} hint="Your full name for delivery." />
-        <Field label="Email (Gmail)" name="email" type="email" required autocomplete="email" value={values.email} error={errors.email} />
-        <Field label="Mobile number" name="phone" type="tel" required autocomplete="tel" inputmode="tel" value={values.phone} error={errors.phone} hint="10-digit Indian mobile number." />
-        <Field label="Password" name="password" type="password" required autocomplete="new-password" minlength={8} error={errors.password} hint="At least 8 characters." />
-        <div class="otp-channel">
-          <span class="otp-channel-label">Send verification OTP via</span>
-          <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
-          </div>
-        </div>
-        <button class="btn btn--block" type="submit">{plan ? `Send OTP & continue` : isCheckout ? 'Send OTP & Proceed to Checkout' : 'Send OTP & Create account'}</button>
-      </form>
-    </>
-  )}
-  <p class="small muted">Already have an account? <a href={`/account/login${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>Sign in</a>.</p>
+  {
+    otpStep ? (
+      <OtpEntry
+        sentTo={sentTo}
+        name="otp"
+        title="Enter your verification code"
+        hidden={{ action: 'verify', email: values.email }}
+        value={otp}
+        error={errors.otp}
+        devCode={devCode}
+        submitLabel="Verify & create account"
+        resend={{ action: 'resend', email: values.email }}
+        channel={otpChannel}
+        resendIn={resendIn}
+        changeHref={Astro.url.pathname + Astro.url.search}
+        changeLabel="Edit details"
+      />
+    ) : (
+      <>
+        {plan && (
+          <p class="auth-note"><Icon name="coin" size={18} /> <span>You are joining <strong>{plan.name}</strong>. After this step you pay online and the card is active straight away.</span></p>
+        )}
+        <GoogleButton next={plan ? `/membership/checkout/${plan.id}` : safeNext} />
+        <form method="post" novalidate>
+          <input type="hidden" name="action" value="start" />
+          <Field label="Full name" name="name" required autocomplete="name" placeholder="As on your ID, for delivery" value={values.name} error={errors.name} />
+          <Field label="Mobile number" name="phone" type="tel" required autocomplete="tel-national" inputmode="numeric" prefix="+91" placeholder="10-digit mobile number" value={values.phone} error={errors.phone} />
+          <Field label="Email address" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@gmail.com" value={values.email} error={errors.email} hint="Order updates and GST invoices are sent here." />
+          <Field label="Create password" name="password" type="password" required autocomplete="new-password" minlength={8} error={errors.password} hint="At least 8 characters." />
+          <fieldset class="otp-channel">
+            <legend class="otp-channel-label">Get your verification code by</legend>
+            <div class="otp-channel-grid">
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+            </div>
+          </fieldset>
+          <button class="btn btn--block" type="submit">{plan ? 'Continue to payment' : isCheckout ? 'Create account & continue' : 'Create account'} <Icon name="arrow" size={18} /></button>
+          <p class="auth-legal">
+            By creating an account you agree to our <a href="/terms-and-conditions">Terms</a> and <a href="/privacy-policy">Privacy Policy</a>.
+          </p>
+        </form>
+        <p class="auth-switch">
+          Already have an account? <a href={`/account/login${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>Sign in</a>
+        </p>
+      </>
+    )
+  }
 </Auth>

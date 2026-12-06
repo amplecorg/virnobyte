@@ -348,6 +348,75 @@ textarea {
   --btn-bd: #fff;
   --btn-fg: #fff;
 }
+/* Solid red action on customer pages (e.g. cancel an order). Admin keeps its own outline .btn--danger. */
+.btn--alert {
+  --btn-bg: var(--danger);
+  --btn-fg: #fff;
+  --btn-bd: var(--danger);
+}
+.btn--alert:hover {
+  --btn-bg: #991b1b;
+  --btn-bd: #991b1b;
+  --btn-fg: #fff;
+}
+/* Where to send a one-time code: SMS / Gmail / Both, as a segmented control. */
+.otp-channel {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.otp-channel-label {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  padding: 0;
+}
+.otp-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: #eef2f6;
+  border-radius: 12px;
+}
+.otp-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.otp-choice:hover {
+  color: var(--ink);
+}
+.otp-choice:has(input:checked) {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgb(11 23 36 / 0.16);
+}
+.otp-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.otp-choice input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 /* "Back to …" links: a small pill with a chevron, used at the top of detail pages. */
 .back-btn {
   display: inline-flex;
@@ -672,6 +741,52 @@ textarea {
 .field[data-invalid] select,
 .field[data-invalid] textarea {
   border-color: var(--danger);
+}
+.field-labelrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.field-aside {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.field-aside:hover {
+  text-decoration: underline;
+}
+/* Fixed text inside the start of an input, e.g. "+91" before a mobile number. */
+.input-affix {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input-affix:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.field[data-invalid] .input-affix {
+  border-color: var(--danger);
+}
+.input-prefix {
+  display: grid;
+  place-items: center;
+  padding-inline: 0.85em 0.6em;
+  border-right: 1px solid var(--line);
+  color: var(--ink-2);
+  font-weight: 650;
+}
+.field .input-affix input:not([type='checkbox']):not([type='radio']) {
+  border: 0;
+  box-shadow: none;
+  min-width: 0;
+  flex: 1;
 }
 .field .error {
   color: var(--danger);

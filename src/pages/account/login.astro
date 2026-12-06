@@ -2,6 +2,8 @@
 import Auth from '@/layouts/Auth.astro';
 import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
+import OtpEntry from '@/components/OtpEntry.astro';
+import Icon from '@/components/Icon.astro';
 import { authenticate, createSession, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
 import { validateEmailSyntax } from '@/lib/validation';
 
@@ -16,6 +18,8 @@ let otp = '';
 let otpChannel: OtpChannel = 'sms';
 let sentTo = '';
 let devCode: string | undefined = undefined;
+/** Seconds before "Resend" unlocks: a code was just sent, so the server's 60-second cooldown applies. */
+let resendIn = 0;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -47,9 +51,10 @@ if (Astro.request.method === 'POST') {
     if (!res.ok) {
       error = res.error || 'Could not resend OTP.';
     } else {
-      infoMsg = 'A new 6-digit OTP has been sent.';
+      infoMsg = 'A new 6-digit code has been sent.';
       sentTo = res.sentTo || sentTo;
       devCode = res.devCode;
+      resendIn = 60;
     }
   } else {
     const password = String(form.get('password') ?? '');
@@ -78,98 +83,74 @@ if (Astro.request.method === 'POST') {
           otpStep = true;
           sentTo = res.sentTo || maskEmail(user.email);
           devCode = res.devCode;
+          resendIn = 60;
         }
       }
     }
   }
 }
 
-const isCheckout = safeNext && safeNext.startsWith('/checkout');
+const isCheckout = !!safeNext && safeNext.startsWith('/checkout');
 const googleError = (Astro.url.searchParams.get('google_error') ?? '').slice(0, 200);
 ---
 
 <Auth
   title="Sign in | Virnobyte"
-  heading={isCheckout ? 'Sign in to place your order' : 'Sign in to your account'}
-  lede={isCheckout ? 'Please sign in to proceed to checkout and track your order.' : 'See your membership card, coin balance and service history.'}
+  heading={otpStep ? "Verify it's you" : isCheckout ? 'Sign in to place your order' : 'Welcome back'}
+  lede={otpStep ? undefined : isCheckout ? 'Sign in to check out, track delivery and get your GST invoice.' : 'Sign in to see your orders, invoices and Virno Coins.'}
+  tab={otpStep ? null : 'signin'}
+  next={safeNext}
+  checkout={isCheckout}
 >
-  {isCheckout && (
-    <div style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.9rem;">
-      🛒 <strong>Sign in required:</strong> Please sign in or create an account to complete your purchase.
-    </div>
-  )}
-  {reset === '1' && (
-    <p class="alert alert--ok" role="status">
-      Your password has been reset successfully. Please sign in with your new password.
-    </p>
-  )}
-  {error && <p class="alert alert--error" role="alert">{error}</p>}
+  {reset === '1' && <p class="alert alert--ok" role="status">Your password has been reset. Sign in with your new password.</p>}
+  {error && !otpStep && <p class="alert alert--error" role="alert">{error}</p>}
   {infoMsg && <p class="alert alert--ok" role="status">{infoMsg}</p>}
   {googleError && <p class="alert alert--error" role="alert">{googleError}</p>}
-  {otpStep ? (
-    <div>
-      <p class="alert alert--ok" role="status">
-        We sent a 6-digit login OTP to <strong>{sentTo}</strong>. Enter it below to finish signing in.
-      </p>
-      {devCode && (
-        <div class="alert" style="margin-top: 0.75rem; background: #e0f2fe; border-color: #7dd3fc; color: #0369a1;">
-          <strong>Testing on this computer only:</strong> your 6-digit OTP is <strong>{devCode}</strong>.
-        </div>
-      )}
-      <form method="post" novalidate style="margin-top: 1rem;">
-        <input type="hidden" name="action" value="verify" />
-        <input type="hidden" name="email" value={email} />
-        <Field
-          label="6-Digit Login OTP"
-          name="otp"
-          type="text"
-          required
-          autocomplete="one-time-code"
-          value={otp}
-          hint="Valid for 10 minutes. Check your email inbox/spam or SMS."
-        />
-        <button class="btn btn--block" type="submit">{isCheckout ? 'Verify OTP & Continue to Checkout' : 'Verify OTP & Sign in'}</button>
-      </form>
-      <form method="post" style="margin-top: 0.75rem;">
-        <input type="hidden" name="action" value="resend" />
-        <input type="hidden" name="email" value={email} />
-        <div class="otp-channel" style="margin-bottom: 0.5rem;">
-          <span class="otp-channel-label">Resend OTP via</span>
-          <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
-          </div>
-        </div>
-        <button class="btn btn--ghost btn--block" type="submit">Resend OTP</button>
-      </form>
-      <p class="small muted" style="margin-top: 1rem;">
-        <a href={Astro.url.pathname + Astro.url.search}>Back to sign in</a>
-      </p>
-    </div>
-  ) : (
-    <>
-      <GoogleButton next={safeNext} />
-      <form method="post">
-        <input type="hidden" name="action" value="start" />
-        <Field label="Email (Gmail)" name="email" type="email" required autocomplete="email" value={email} />
-        <Field label="Password" name="password" type="password" required autocomplete="current-password" />
-        <div class="otp-channel">
-          <span class="otp-channel-label">Send login OTP via</span>
-          <div class="otp-channel-grid">
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
-            <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
-          </div>
-        </div>
-        <div style="display: flex; justify-content: flex-end; margin-top: -0.25rem; margin-bottom: 0.25rem;">
-          <a href="/account/forgot-password" class="small muted">Forgot password?</a>
-        </div>
-        <button class="btn btn--block" type="submit">{isCheckout ? 'Send OTP & Continue' : 'Send OTP & Sign in'}</button>
-      </form>
-    </>
-  )}
-  <p class="small muted">
-    New here? <a href={`/account/register${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>Create an account</a>.
-  </p>
+  {
+    otpStep ? (
+      <OtpEntry
+        sentTo={sentTo}
+        name="otp"
+        title="Enter your sign-in code"
+        hidden={{ action: 'verify', email }}
+        value={otp}
+        error={error}
+        devCode={devCode}
+        submitLabel={isCheckout ? 'Verify & continue to checkout' : 'Verify & sign in'}
+        resend={{ action: 'resend', email }}
+        channel={otpChannel}
+        resendIn={resendIn}
+        changeHref={Astro.url.pathname + Astro.url.search}
+        changeLabel="Use a different account"
+      />
+    ) : (
+      <>
+        <GoogleButton next={safeNext} />
+        <form method="post">
+          <input type="hidden" name="action" value="start" />
+          <Field label="Email address" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@gmail.com" value={email} />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+            aside={{ href: '/account/forgot-password', label: 'Forgot password?' }}
+          />
+          <fieldset class="otp-channel">
+            <legend class="otp-channel-label">Get your sign-in code by</legend>
+            <div class="otp-channel-grid">
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="sms" checked={otpChannel === 'sms'} /> SMS</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="email" checked={otpChannel === 'email'} /> Gmail</label>
+              <label class="otp-choice"><input type="radio" name="otpChannel" value="both" checked={otpChannel === 'both'} /> Both</label>
+            </div>
+          </fieldset>
+          <button class="btn btn--block" type="submit">{isCheckout ? 'Continue to checkout' : 'Continue'} <Icon name="arrow" size={18} /></button>
+        </form>
+        <p class="auth-switch">
+          New to Virnobyte? <a href={`/account/register${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}>Create an account</a>
+        </p>
+      </>
+    )
+  }
 </Auth>

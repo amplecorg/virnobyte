@@ -640,9 +640,13 @@ const crumbs = [
   /* Two Column Grid */
   .fk-detail-grid {
     display: grid;
-    grid-template-columns: 460px 1fr;
+    grid-template-columns: 460px minmax(0, 1fr);
     gap: 24px;
     align-items: start;
+  }
+  /* Grid items default to min-width:auto, so a large photo would widen the column past the screen. */
+  .fk-detail-grid > * {
+    min-width: 0;
   }
 
   /* ── Left Column: Sticky Gallery ───────────────────────────── */
@@ -1199,7 +1203,7 @@ const crumbs = [
   /* Responsive Mobile Layout */
   @media (max-width: 960px) {
     .fk-detail-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .fk-detail-left {
       position: static;
@@ -1458,7 +1462,7 @@ const crumbs = [
   /* ── Responsive Mobile & Tablet Rules ────────────────────────── */
   @media (max-width: 960px) {
     .fk-detail-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 16px;
     }
     .fk-detail-left {
