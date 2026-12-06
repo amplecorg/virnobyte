@@ -362,6 +362,7 @@ const PRICE_BANDS = [
                 data-discount={x.discount}
                 data-rating={x.rating}
                 data-stock={x.p.in_stock ? 1 : 0}
+                data-live-stock={x.p.price ? x.p.slug : undefined}
                 data-cond={(x.p.condition || '').toLowerCase()}
                 data-order={i}
               >
@@ -434,25 +435,29 @@ const PRICE_BANDS = [
                       )}
                     </p>
                   )}
-                  <p class:list={['st-stock', { out: !x.p.in_stock }]}>
+                  <p class:list={['st-stock', { out: !x.p.in_stock }]} data-stock-line>
                     <span class="st-dot" />
-                    {x.p.in_stock ? x.p.delivery_text || 'In stock' : 'Out of stock'}
+                    <span data-stock-text data-in={x.p.delivery_text || 'In stock'}>{x.p.in_stock ? x.p.delivery_text || 'In stock' : 'Out of stock'}</span>
                     {x.p.warranty && <span class="st-muted"> · {x.p.warranty}</span>}
                   </p>
                   <div class="st-actions">
-                    {x.buyable ? (
+                    {x.p.price ? (
                       <>
-                        <button type="button" class="st-btn st-btn--cart" data-add-to-cart={x.p.slug}>
+                        {/* Both stock states are rendered; live-stock.ts shows the current one (this page is cached briefly). */}
+                        <button type="button" class="st-btn st-btn--cart" data-add-to-cart={x.p.slug} data-stock-in hidden={!x.buyable}>
                           <Icon name="cart" size={17} />
                           <span data-label>Add to cart</span>
                         </button>
-                        <a class="st-btn st-btn--buy" href={buyHref(x.p.slug)}>
+                        <a class="st-btn st-btn--buy" href={buyHref(x.p.slug)} data-stock-in hidden={!x.buyable}>
                           Buy now
+                        </a>
+                        <a class="st-btn st-btn--cart" href={`/products/${x.p.slug}`} data-stock-out hidden={x.buyable}>
+                          View details
                         </a>
                       </>
                     ) : (
-                      <a class="st-btn st-btn--cart" href={x.p.price ? `/products/${x.p.slug}` : '/contact'}>
-                        {x.p.price ? 'View details' : 'Ask for price'}
+                      <a class="st-btn st-btn--cart" href="/contact">
+                        Ask for price
                       </a>
                     )}
                   </div>
@@ -485,6 +490,10 @@ const PRICE_BANDS = [
     text="Tell our enterprise engineers your requirements. We source, benchmark, and deliver laptops, servers, and networking hardware across India with GST billing."
   />
 </Base>
+
+<script>
+  import '@/scripts/live-stock';
+</script>
 
 <script>
   const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);

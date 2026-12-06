@@ -145,10 +145,18 @@ export function onLowStock(fn: (alerts: LowStockAlert[]) => void) {
 /**
  * Recomputes availability for tracked products (all of them when `ids` is omitted) and writes
  * products.in_stock. Returns how many products changed between in stock and out of stock.
+ *
+ * Every product follows live stock: there is no manual "In stock" switch, so a product that
+ * somehow has no inventory row yet is enrolled here and shows out of stock until it has units.
  */
 export function syncProducts(ids?: number[]): number {
   const d = db();
   if (!d) return 0;
+  if (ids?.length) {
+    d.prepare(`INSERT OR IGNORE INTO inv_products (product_id, tracked) SELECT id, 1 FROM products WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+  } else {
+    d.prepare('INSERT OR IGNORE INTO inv_products (product_id, tracked) SELECT id, 1 FROM products').run();
+  }
   const rows = (
     ids?.length
       ? d.prepare(`SELECT ip.*, p.name, p.in_stock FROM inv_products ip JOIN products p ON p.id = ip.product_id WHERE ip.tracked = 1 AND ip.product_id IN (${ids.map(() => '?').join(',')})`).all(...ids)
@@ -240,6 +248,64 @@ export function removeStockRow(sourceId: number, productId: number, actor: strin
     if (!cur) return;
     D().prepare('DELETE FROM inv_stock WHERE source_id = ? AND product_id = ?').run(sourceId, productId);
     if (cur.qty) logMovement(sourceId, productId, -cur.qty, 0, 'ADJUST', '', 'Removed from this source', actor);
+  });
+  syncProducts([productId]);
+}
+
+/** Virnobyte's own stock source (the schema always creates it). */
+export function ownSourceId(): number {
+  const r = D().prepare("SELECT id FROM inv_sources WHERE kind = 'own' ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  if (!r) throw new Error('Own stock is not set up. Restart the app to create it.');
+  return r.id;
+}
+
+/** Units at one source promised to open orders (paid / COD lines, and unexpired payment holds). */
+function reservedAt(sourceId: number, productId: number): number {
+  return (D()
+    .prepare(
+      `SELECT COALESCE(SUM(qty), 0) AS n FROM inv_allocations
+       WHERE source_id = ? AND product_id = ?
+         AND (status IN ('ASSIGNED','ACCEPTED') OR (status = 'HELD' AND expires_at > datetime('now')))`,
+    )
+    .get(sourceId, productId) as { n: number }).n;
+}
+
+export interface ProductStock {
+  /** Your own units free to sell: on hand minus units promised to open orders. */
+  own: number;
+  ownOnHand: number;
+  ownReserved: number;
+  /** Units free to sell at vendors whose stock is up to date. */
+  vendors: number;
+  /** Everything the shop can sell right now. */
+  total: number;
+}
+
+export function productStock(productId: number): ProductStock {
+  const rows = stockBySource(productId);
+  const own = rows.find((s) => s.kind === 'own');
+  const ownFree = own ? Math.max(0, own.free) : 0;
+  const vendors = rows.filter((s) => s.kind === 'vendor' && s.usable).reduce((n, s) => n + Math.max(0, s.free), 0);
+  return {
+    own: ownFree,
+    ownOnHand: own?.qty ?? 0,
+    ownReserved: own?.reserved ?? 0,
+    vendors,
+    total: (own?.usable ? ownFree : 0) + vendors,
+  };
+}
+
+/**
+ * Sets how many of your own units are free to sell. Units already promised to open orders stay
+ * reserved on top (on hand = available + reserved), so the number drops when a customer orders,
+ * comes back if the order is cancelled, and does not change again when the parcel ships.
+ */
+export function setOwnAvailable(productId: number, available: number, actor: string, note = '') {
+  const sid = ownSourceId();
+  const want = Math.max(0, Math.trunc(Number(available) || 0));
+  txImmediate(() => {
+    writeQty(sid, productId, want + reservedAt(sid, productId), 'SET', actor, note);
+    track(productId);
   });
   syncProducts([productId]);
 }

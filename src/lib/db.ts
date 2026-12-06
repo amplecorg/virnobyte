@@ -776,6 +776,42 @@ export function db(): any {
     }
 
     seedDatabase(d);
+
+    // Live stock for every product. The manual "In stock" switch is gone: a product still on it gets
+    // an own-stock count (1 unit if it was in stock, 0 if not) and follows its quantity from now on.
+    // Runs after seeding so a fresh database starts with its sample products in stock.
+    try {
+      d.exec('BEGIN IMMEDIATE');
+      try {
+        const manual = d
+          .prepare('SELECT p.id, p.in_stock FROM products p LEFT JOIN inv_products ip ON ip.product_id = p.id WHERE ip.product_id IS NULL OR ip.tracked = 0')
+          .all() as { id: number; in_stock: number }[];
+        const own = manual.length ? (d.prepare("SELECT id FROM inv_sources WHERE kind = 'own' ORDER BY id LIMIT 1").get() as { id: number } | undefined) : undefined;
+        for (const p of manual) {
+          let qty = 0;
+          if (own && !d.prepare('SELECT 1 FROM inv_stock WHERE product_id = ? LIMIT 1').get(p.id)) {
+            qty = p.in_stock ? 1 : 0;
+            d.prepare('INSERT INTO inv_stock (source_id, product_id, qty) VALUES (?, ?, ?)').run(own.id, p.id, qty);
+            if (qty) {
+              d.prepare("INSERT INTO inv_movements (source_id, product_id, delta, qty_after, kind, note, actor) VALUES (?, ?, ?, ?, 'SET', ?, 'System')")
+                .run(own.id, p.id, qty, qty, 'Starting count when live stock tracking was switched on');
+            }
+          }
+          d.prepare('INSERT OR IGNORE INTO inv_products (product_id, tracked, available) VALUES (?, 1, ?)').run(p.id, qty);
+          d.prepare('UPDATE inv_products SET tracked = 1 WHERE product_id = ?').run(p.id);
+        }
+        d.exec('COMMIT');
+        if (manual.length) console.log(`[Virnobyte DB] Live stock tracking switched on for ${manual.length} product(s).`);
+      } catch (e) {
+        try {
+          d.exec('ROLLBACK');
+        } catch {}
+        throw e;
+      }
+    } catch (migErr) {
+      console.warn('[Virnobyte DB] Migration error for live stock tracking:', migErr);
+    }
+
     instance = d;
     return d;
   } catch (err: any) {

@@ -95,6 +95,8 @@ export function toFormValue(f: FieldDef, v: any): string {
 export async function parseForm(def: ResourceDef, form: FormData, id: number | null) {
   const row: Record<string, any> = {};
   const errors: Record<string, string> = {};
+  /** Values of virtual fields: validated like the rest, but never written to the table. */
+  const extra: Record<string, any> = {};
 
   for (const f of def.fields) {
     if (f.type === 'readonly') continue;
@@ -108,6 +110,7 @@ export async function parseForm(def: ResourceDef, form: FormData, id: number | n
       case 'number':
         val = val === '' ? 0 : Math.trunc(Number(val));
         if (!Number.isFinite(val)) errors[f.name] = 'Enter a whole number.';
+        else if (f.min != null && val < f.min) errors[f.name] = `Enter ${f.min} or more.`;
         break;
       case 'money':
         val = val === '' ? null : Math.round(Number(val.replace(/[₹,\s]/g, '')));
@@ -204,12 +207,13 @@ export async function parseForm(def: ResourceDef, form: FormData, id: number | n
     }
     if (f.required && (val === '' || val == null || val === '[]')) errors[f.name] = errors[f.name] ?? `${f.label} is required.`;
     if (f.max && typeof val === 'string' && val.length > f.max + 40) errors[f.name] = `Keep this under about ${f.max} characters.`;
-    row[f.name] = val;
+    if (f.virtual) extra[f.name] = val;
+    else row[f.name] = val;
   }
 
   const blocked = def.validate?.(row);
   if (blocked) errors._form = blocked;
-  return { row, errors };
+  return { row, errors, extra };
 }
 
 export function saveRow(def: ResourceDef, row: Record<string, any>, id: number | null): number {

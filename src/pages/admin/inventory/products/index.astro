@@ -3,33 +3,13 @@ import Admin from '@/layouts/Admin.astro';
 import InventoryNav from '@/components/admin/InventoryNav.astro';
 import { all } from '@/lib/db';
 import { num } from '@/lib/format';
-import { setTracking } from '@/lib/inventory/stock';
 
-let flash = '';
-let error = '';
-if (Astro.request.method === 'POST') {
-  const f = await Astro.request.formData();
-  const id = Number(f.get('product_id'));
-  try {
-    if (f.get('_action') === 'track' && id) {
-      setTracking(id, true);
-      flash = 'Stock is now automatic. Add units (yours or a vendor’s) so it can be sold.';
-    } else if (f.get('_action') === 'untrack' && id) {
-      setTracking(id, false);
-      flash = 'Stock is now manual. Check the "In stock" switch on the product page.';
-    }
-  } catch (e: any) {
-    error = e.message;
-  }
-}
-
+// Every product follows live stock (no manual "In stock" switch); this page only lists it.
 const sp = Astro.url.searchParams;
 const view = sp.get('view') ?? 'all';
 const q = sp.get('q')?.trim() ?? '';
 const where: string[] = [];
 const params: any[] = [];
-if (view === 'tracked') where.push('ip.tracked = 1');
-if (view === 'untracked') where.push('COALESCE(ip.tracked, 0) = 0');
 if (view === 'out') where.push('ip.tracked = 1 AND ip.available = 0');
 if (view === 'low') where.push('ip.tracked = 1 AND ip.available <= ip.low_level');
 if (q) {
@@ -50,13 +30,11 @@ const rows = all<any>(
    LEFT JOIN inv_products ip ON ip.product_id = p.id
    LEFT JOIN inv_sources vs ON vs.id = p.vendor_source_id
    ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-   ORDER BY COALESCE(ip.tracked, 0) DESC, p.sort, p.id LIMIT 500`,
+   ORDER BY p.sort, p.id LIMIT 500`,
   ...params,
 );
 const VIEWS = [
   ['all', 'All products'],
-  ['tracked', 'Automatic'],
-  ['untracked', 'Manual'],
   ['out', 'Out of stock'],
   ['low', 'Low stock'],
 ];
@@ -68,13 +46,10 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
     <div class="page-head">
       <div>
         <h1>Stock</h1>
-        <p>Products with automatic stock are sold only while you or a vendor has units. Products set to manual keep the "In stock" switch on the product page.</p>
+        <p>Live stock: a product is sold only while you or a vendor has free units. Orders take units off straight away and cancelled orders give them back.</p>
       </div>
     </div>
     <InventoryNav active="products" />
-
-    {flash && <p class="alert alert--ok" role="status" style="margin-bottom:14px">{flash}</p>}
-    {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
 
     <div class="toolbar">
       <nav class="tabs" aria-label="Show">
@@ -94,7 +69,6 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
               <tr>
                 <th scope="col">Product ID</th>
                 <th scope="col">Product</th>
-                <th scope="col">Stock control</th>
                 <th scope="col" class="num">Available now</th>
                 <th scope="col">Where the stock is</th>
                 <th scope="col" class="num">Waiting to ship</th>
@@ -111,30 +85,18 @@ const link = (v: string) => `/admin/inventory/products?view=${v}${q ? `&q=${enco
                     {r.vendor_name && <div class="small muted">Vendor: {r.vendor_name}</div>}
                     <div class="small muted">{r.category}{!r.published && ' · hidden'}</div>
                   </td>
-                  <td>{r.tracked ? <span class="pill info">Automatic</span> : <span class="pill">Manual</span>}</td>
                   <td class="num">
-                    {r.tracked ? (
-                      r.available > 0 ? (
-                        <span class:list={['pill', r.available <= r.low_level ? 'warn' : 'good']}>{num(r.available)}</span>
-                      ) : (
-                        <span class="pill bad">0</span>
-                      )
+                    {r.available > 0 ? (
+                      <span class:list={['pill', r.available <= r.low_level ? 'warn' : 'good']}>{num(r.available)}</span>
                     ) : (
-                      '—'
+                      <span class="pill bad">0</span>
                     )}
                   </td>
                   <td class="small">{r.breakdown || <span class="muted">Nobody has stock yet</span>}</td>
                   <td class="num">{r.open_lines || ''}</td>
                   <td>{r.in_stock ? 'In stock' : <span style="color:var(--danger)">Out of stock</span>}</td>
                   <td>
-                    <form method="post" data-confirm={r.tracked ? undefined : 'Switch this product to automatic stock? Until you or a vendor adds units it will show as out of stock on the site.'}>
-                      <input type="hidden" name="product_id" value={r.id} />
-                      {r.tracked ? (
-                        <a class="btn btn--sm btn--ghost" href={`/admin/inventory/products/${r.id}`}>Edit stock</a>
-                      ) : (
-                        <button class="btn btn--sm btn--ghost" type="submit" name="_action" value="track">Make automatic</button>
-                      )}
-                    </form>
+                    <a class="btn btn--sm btn--ghost" href={`/admin/inventory/products/${r.id}`}>Edit stock</a>
                   </td>
                 </tr>
               ))}

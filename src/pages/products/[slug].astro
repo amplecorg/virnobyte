@@ -9,6 +9,7 @@ import { resolveImage } from '@/lib/images';
 import { productNode, breadcrumbs } from '@/lib/schema';
 import { userFromCookies } from '@/lib/auth';
 import { coinBalanceOf, coinRules, memberCoinPreview } from '@/lib/commerce/coins';
+import { availableFor } from '@/lib/inventory/stock';
 
 const user = Astro.locals.user || userFromCookies(Astro.cookies);
 const coinRule = coinRules();
@@ -24,6 +25,9 @@ if (!p) {
 
 const c = contactInfo();
 const allProducts = products() as Product[];
+// Live units for sale; shown to shoppers only when low ("Only 2 left").
+const liveLeft = availableFor(p.id);
+const lowLeft = p.in_stock && liveLeft != null && liveLeft > 0 && liveLeft <= 3 ? liveLeft : 0;
 
 // Helper to resolve images
 function getPhotoUrls(images: string[]) {
@@ -251,18 +255,22 @@ const crumbs = [
           </div>
 
           {/* Sticky Bottom Action CTA Buttons */}
-          <div class="fk-detail-actions">
-            {p.price && !p.in_stock ? (
-              <p class="fk-oos" role="status">Currently out of stock — call us and we will tell you when it is back.</p>
+          {/* Both stock states are rendered; live-stock.ts shows the current one (this page is cached briefly). */}
+          <div class="fk-detail-actions" data-live-stock={p.price ? p.slug : undefined}>
+            {p.price ? (
+              <p class="fk-oos" role="status" data-stock-out hidden={!!p.in_stock}>Currently out of stock — call us and we will tell you when it is back.</p>
             ) : null}
-            {p.price && p.in_stock ? (
-              <button type="button" class="fk-action-btn fk-btn-cart" data-add-to-cart={p.slug}>
+            {p.price ? (
+              <p class="fk-low" data-stock-left hidden={!lowLeft}>{lowLeft ? `Only ${lowLeft} left in stock — order soon` : ''}</p>
+            ) : null}
+            {p.price ? (
+              <button type="button" class="fk-action-btn fk-btn-cart" data-add-to-cart={p.slug} data-stock-in hidden={!p.in_stock}>
                 <span data-label>🛒 Add to Cart</span>
               </button>
             ) : null}
 
-            {p.price && p.in_stock ? (
-              <a class="fk-action-btn fk-btn-buy" href={user ? `/checkout/${p.slug}` : `/account/login?next=${encodeURIComponent(`/checkout/${p.slug}`)}`}>
+            {p.price ? (
+              <a class="fk-action-btn fk-btn-buy" href={user ? `/checkout/${p.slug}` : `/account/login?next=${encodeURIComponent(`/checkout/${p.slug}`)}`} data-stock-in hidden={!p.in_stock}>
                 <span>⚡ Buy Now</span>
               </a>
             ) : null}
@@ -843,6 +851,16 @@ const crumbs = [
     color: #8c1d14;
     font-weight: 700;
     font-size: 14px;
+    text-align: center;
+  }
+  .fk-low {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: 700;
+    font-size: 13px;
     text-align: center;
   }
   .fk-action-btn {
@@ -1542,6 +1560,10 @@ const crumbs = [
     }
   }
 </style>
+
+<script>
+  import '@/scripts/live-stock';
+</script>
 
 <script>
   // ── Detail Page Gallery & Hover Loupe ───────────────────────

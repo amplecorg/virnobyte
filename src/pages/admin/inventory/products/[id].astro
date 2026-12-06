@@ -5,7 +5,7 @@ import { all, get } from '@/lib/db';
 import { num } from '@/lib/format';
 import { ago, when } from '@/lib/inventory/format';
 import {
-  ALLOCATION_SELECT, STATUS_LABEL, availableFor, isTracked, removeStockRow, setStock, setTracking, stockBySource, type AllocationView,
+  ALLOCATION_SELECT, STATUS_LABEL, availableFor, removeStockRow, setStock, setTracking, stockBySource, type AllocationView,
 } from '@/lib/inventory/stock';
 
 const pid = Number(Astro.params.id);
@@ -22,7 +22,8 @@ if (Astro.request.method === 'POST') {
   try {
     switch (str('_action')) {
       case 'tracking':
-        setTracking(pid, f.get('tracked') === 'on', Number(str('low_level')));
+        // Every product follows live stock; only the low-stock alert level is set here.
+        setTracking(pid, true, Number(str('low_level')));
         flash = 'Saved.';
         break;
       case 'save_stock': {
@@ -58,7 +59,6 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const tracked = isTracked(pid);
 const settings = get<{ low_level: number }>('SELECT low_level FROM inv_products WHERE product_id = ?', pid) ?? { low_level: 2 };
 const sources = stockBySource(pid);
 const available = availableFor(pid);
@@ -79,7 +79,7 @@ const moves = all<any>(
         <a href="/admin/inventory/products" class="back-btn">Stock</a>
         <h1>{product.name}</h1>
         <p>
-          {tracked ? <>Available to sell now: <b>{num(available ?? 0)}</b></> : 'Manual stock — the "In stock" switch on the product page applies.'} · On the site:{' '}
+          Available to sell now: <b>{num(available ?? 0)}</b> · On the site:{' '}
           <b>{onSite ? 'In stock' : 'Out of stock'}</b>
         </p>
       </div>
@@ -91,10 +91,13 @@ const moves = all<any>(
     {error && <p class="alert alert--error" role="alert" style="margin-bottom:14px">{error}</p>}
 
     <section class="panel">
-      <h2 style="margin-bottom:12px">Stock control</h2>
+      <h2 style="margin-bottom:6px">Stock control</h2>
+      <p class="small muted" style="margin-bottom:12px">
+        Live: an order takes its units off "Free" straight away and a cancelled order gives them back. "On hand" drops only when the parcel ships.
+        At 0 free units the product shows "Out of stock".
+      </p>
       <form method="post" class="inline-form">
         <input type="hidden" name="_action" value="tracking" />
-        <label class="switch"><input type="checkbox" name="tracked" checked={tracked} /> Automatic: show "In stock" only while units are available</label>
         <div class="field" style="flex:0 1 200px">
           <label for="low">Low-stock alert at or below</label>
           <input id="low" name="low_level" type="number" min="0" step="1" value={settings.low_level} />

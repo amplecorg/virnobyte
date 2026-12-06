@@ -6,7 +6,7 @@ import Icon from '@/components/Icon.astro';
 import { RESOURCES } from '@/lib/admin/resources';
 import { parseForm, saveRow, toFormValue } from '@/lib/admin/forms';
 import { get, run } from '@/lib/db';
-import { fulfil, isTracked, reconcileOrderStock, syncProducts, type FulfilAction } from '@/lib/inventory/stock';
+import { fulfil, productStock, reconcileOrderStock, setOwnAvailable, syncProducts, type FulfilAction } from '@/lib/inventory/stock';
 import OrderShipping from '@/components/admin/OrderShipping.astro';
 import { refundOrderCoins } from '@/lib/commerce/coins';
 import { activatePaidMembership } from '@/lib/commerce/membership-checkout';
@@ -24,7 +24,7 @@ let values: Record<string, string> = {};
 
 // Defaults for new records
 const DEFAULTS: Record<string, any> = {
-  published: 1, active: 1, in_stock: 1, sort: 0, validity_days: 365, card_from: '#0f2a4a', card_to: '#2a5d8f', card_text: '#ffffff',
+  published: 1, active: 1, in_stock: 1, stock_qty: 1, sort: 0, validity_days: 365, card_from: '#0f2a4a', card_to: '#2a5d8f', card_text: '#ffffff',
   card_pattern: 'circuit', employment_type: 'FULL_TIME', location: 'Chikhali, Pimpri-Chinchwad', condition: 'New', topic: 'General',
   group_name: 'Repair & support', published_at: new Date().toISOString().slice(0, 10), posted_at: new Date().toISOString().slice(0, 10),
   benefits: '[]', images: '[]', category: def.key === 'projects' ? 'cctv-projects' : (def.key === 'products' ? 'Laptops' : ''),
@@ -44,8 +44,16 @@ const DEFAULTS: Record<string, any> = {
 };
 if (isNew) row = Object.fromEntries(def.fields.map((f) => [f.name, DEFAULTS[f.name] ?? '']));
 
+// Products: "Stock quantity" is your own units free to sell, read live from inventory (not a products column).
+const isProduct = def.key === 'products';
+if (isProduct && id) row.stock_qty = productStock(id).own;
+// The number the form was opened with: stock is written only when the admin changes it, so saving
+// other details never undoes an order that came in while the page was open.
+let stockWas = isProduct ? String(row.stock_qty ?? '') : '';
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  if (isProduct) stockWas = String(form.get('_stock_qty_was') ?? stockWas);
   const shipAction = String(form.get('_ship_action') ?? '');
   if (def.key === 'orders' && id && shipAction) {
     // Shipping panel actions (see OrderShipping.astro); the order form itself is untouched.
@@ -79,8 +87,15 @@ if (Astro.request.method === 'POST') {
     if (!Object.keys(errors).length) {
       try {
         const newId = saveRow(def, parsed.row, id);
-        // Inventory owns stock for tracked products and reacts to order status changes (cancel, paid…).
-        if (def.key === 'products') syncProducts([newId]);
+        // Inventory owns stock and reacts to order status changes (cancel, paid…).
+        if (isProduct) {
+          const qty = parsed.extra.stock_qty;
+          if (qty != null && (isNew || String(qty) !== stockWas)) {
+            const u = Astro.locals.user!;
+            setOwnAvailable(newId, qty, `Admin: ${u.name || u.email}`, isNew ? 'New product' : 'Set on product page');
+          }
+          syncProducts([newId]);
+        }
         if (def.key === 'orders') {
           reconcileOrderStock(newId);
           // A cancelled order gives the customer's coins back.
@@ -113,7 +128,7 @@ const titleField = def.fields.find((f) => ['name', 'title', 'question', 'caption
 const heading = isNew ? `New ${def.singular}` : (titleField && row[titleField.name]) || `Edit ${def.singular}`;
 const publicUrl = !isNew ? def.publicUrl?.(row) : null;
 const isPlan = def.key === 'plans';
-const stockTracked = def.key === 'products' && id ? isTracked(id) : false;
+const stock = isProduct && id ? productStock(id) : null;
 const orderHasStock = def.key === 'orders' && id ? !!get('SELECT 1 FROM inv_allocations WHERE order_id = ? LIMIT 1', id) : false;
 const shipMsg = Astro.url.searchParams.get('ship') ?? '';
 let lastSection = '';
@@ -135,9 +150,12 @@ let lastSection = '';
   </div>
 
   {saved && <p class="alert alert--ok" role="status" style="margin-bottom:14px">Saved. Changes are live on the website.</p>}
-  {stockTracked && (
+  {stock && (
     <p class="alert" style="margin-bottom:14px">
-      Stock for this product is controlled by <a href={`/admin/inventory/products/${id}`}>Inventory</a>: "In stock" below is set automatically from live vendor and own stock.
+      Live stock: <b>{stock.total > 0 ? `${stock.total} for sale — shows "In stock"` : 'none for sale — shows "Out of stock"'}</b>
+      {stock.ownReserved > 0 && <> · {stock.ownReserved} of your units are reserved for open orders</>}
+      {stock.vendors > 0 && <> · {stock.vendors} of these come from vendors</>}
+      {' · '}<a href={`/admin/inventory/products/${id}`}>Stock history &amp; vendors</a>
     </p>
   )}
   {shipMsg && (
@@ -151,6 +169,7 @@ let lastSection = '';
 
   <div class:list={[isPlan && 'split-2']}>
     <form method="post" enctype="multipart/form-data" id="edit-form">
+      {isProduct && <input type="hidden" name="_stock_qty_was" value={stockWas} />}
       <div class="panel">
         <div class="form-grid">
           {

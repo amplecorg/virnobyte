@@ -17,6 +17,10 @@ export interface FieldDef {
   rows?: number;
   half?: boolean;
   section?: string;
+  /** Lowest value allowed for a number field. */
+  min?: number;
+  /** Not a column of the table: parsed and validated, then handled by the edit page itself (e.g. stock). */
+  virtual?: boolean;
 }
 
 export interface ResourceDef {
@@ -300,7 +304,16 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: 'rating_count', label: 'Ratings & Reviews text', type: 'text', half: true, help: 'e.g. 128 Ratings & 42 Reviews. Leave blank to hide.' },
       { name: 'badge', label: 'Product badge / tag', type: 'text', half: true, help: 'e.g. Assured, Best Seller, Top Rated. Leave blank to hide.' },
 
-      { name: 'in_stock', label: 'In stock', type: 'bool', half: true, section: 'Publishing', help: 'For products tracked in Inventory this is set automatically from live stock.' },
+      {
+        name: 'stock_qty',
+        label: 'Stock quantity',
+        type: 'number',
+        min: 0,
+        virtual: true,
+        half: true,
+        section: 'Stock & Publishing',
+        help: 'Units you have ready to sell. It goes down by itself when a customer orders and back up if the order is cancelled. At 0 the product shows "Out of stock".',
+      },
       { name: 'published', label: 'Published', type: 'bool', half: true },
       { name: 'sort', label: 'Display order', type: 'number', half: true },
     ],

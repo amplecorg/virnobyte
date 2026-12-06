@@ -199,7 +199,7 @@ export function jobPostingNode(
 
 export function productNode(
   site: URL | string,
-  p: { name: string; slug: string; price?: number; mrp?: number; summary?: string; images?: string[]; category?: string }
+  p: { name: string; slug: string; price?: number; mrp?: number; summary?: string; images?: string[]; category?: string; in_stock?: number | boolean }
 ) {
   const images = p.images && p.images.length ? p.images.map((img) => absolute(site, img.startsWith('/') ? img : `/${img}`)) : [absolute(site, '/og/default.jpg')];
   return {
@@ -214,7 +214,7 @@ export function productNode(
       '@type': 'Offer',
       priceCurrency: 'INR',
       price: p.price || 0,
-      availability: 'https://schema.org/InStock',
+      availability: p.in_stock === undefined || p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       url: absolute(site, `/products/${p.slug}`),
       seller: { '@id': organizationId(site) },
       areaServed: { '@type': 'Country', name: 'India' },

@@ -83,7 +83,7 @@ if (f.type === 'image' || f.type === 'images') {
       </>
     )
   }
-  {(f.type === 'number' || f.type === 'money') && <input id={id} name={f.name} type="number" inputmode="numeric" value={value} step="1" />}
+  {(f.type === 'number' || f.type === 'money') && <input id={id} name={f.name} type="number" inputmode="numeric" value={value} step="1" min={f.min} />}
   {f.type === 'date' && <input id={id} name={f.name} type="date" value={value.slice(0, 10)} />}
   {
     f.type === 'markdown' && (
