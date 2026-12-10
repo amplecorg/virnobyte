@@ -6,8 +6,7 @@ import Photo from '@/components/Photo.astro';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { services } from '@/lib/data';
 import { breadcrumbs, localBusiness } from '@/lib/schema';
-import { Picture } from 'astro:assets';
-import { LEADERS, COMPANY_VISION } from '@/lib/content/leadership';
+import { BOARD_OF_DIRECTORS, EXECUTIVE_MANAGEMENT, LEADERS, COMPANY_VISION } from '@/lib/content/leadership';
 
 const s = getSettings();
 const c = contactInfo(s);
@@ -34,11 +33,86 @@ const PROFILE = [
   { k: 'Registered office', v: co.registeredOffice, wide: true },
 ].filter((r) => r.v);
 
+const OVERVIEW = [
+  { k: 'Legal name', v: 'Virnobyte Private Limited' },
+  { k: 'Business journey began', v: '2019' },
+  { k: 'Incorporation date', v: '28 April 2026' },
+  { k: 'Head office', v: 'Pune, Maharashtra' },
+  { k: 'Branch', v: 'Ranjangaon, Maharashtra' },
+  { k: 'Industry', v: 'Information Technology and Technology Solutions' },
+  { k: 'Business model', v: 'B2B, B2C and B2G' },
+  { k: 'Business service coverage', v: 'PAN India' },
+  { k: 'Product sales', v: 'All Over India' },
+  { k: 'Website', v: 'https://virnobyte.com/' },
+];
+
+const JOURNEY = [
+  {
+    year: '2019 | Amplec Solutions and Services',
+    text: 'The beginning. Our business journey began as Amplec Solutions and Services, a proprietorship firm, laying the foundation for our future growth in the technology industry.',
+  },
+  {
+    year: '2022 | Virnobyte Solution and Services',
+    text: 'A new identity and broader vision. The business evolved under a new name, reflecting our ambition to serve the wider technology requirements of individuals, businesses and organisations.',
+  },
+  {
+    year: '28 April 2026 | Virnobyte Private Limited',
+    text: 'A new corporate chapter. The incorporation of Virnobyte Private Limited marked an important milestone, with a focus on enterprise IT infrastructure, AMC, bulk hardware supply, networking and technology solutions across India.',
+  },
+];
+
+const MISSION_POINTS = [
+  'Deliver reliable and cost-effective technology solutions.',
+  'Help businesses reduce IT downtime and improve productivity.',
+  'Make quality technology accessible to organisations of every size.',
+  'Build long-term relationships through transparency and accountability.',
+  'Continuously strengthen our capabilities and adopt industry best practices.',
+];
+
+const CORE_SERVICES = [
+  { num: '01', title: 'IT Annual Maintenance Contracts (AMC)', desc: 'Preventive maintenance, troubleshooting and technical support for offices, factories and institutions.', href: '/services/amc-services' },
+  { num: '02', title: 'Enterprise hardware and bulk supply', desc: 'Procurement of laptops, desktops, workstations, servers, printers, networking equipment and IT accessories.', href: '/services/hardware-solutions' },
+  { num: '03', title: 'Laptop and desktop sales', desc: 'New and preowned & tested computers for personal, educational, professional and enterprise requirements.', href: '/products' },
+  { num: '04', title: 'IT infrastructure solutions', desc: 'Planning, deployment, management and maintenance of IT environments.', href: '/services/custom-it-solutions' },
+  { num: '05', title: 'Networking solutions', desc: 'Structured cabling, LAN, Wi-Fi, network mapping, configuration and troubleshooting.', href: '/services/networking' },
+  { num: '06', title: 'CCTV and security solutions', desc: 'Surveillance installation, configuration and maintenance for residential, commercial and industrial environments.', href: '/services/cctv-installation' },
+  { num: '07', title: 'Laptop and computer rental', desc: 'Flexible rentals for business operations, training and temporary projects.', href: '/services/it-consulting' },
+  { num: '08', title: 'Computer repair and technical support', desc: 'Diagnostics, hardware repairs, upgrades, software troubleshooting and system optimisation.', href: '/services/computer-repair' },
+  { num: '09', title: 'Software and cloud solutions', desc: 'Software installation, business software assistance, data backup and cloud technology guidance.', href: '/services/software-solutions' },
+  { num: '10', title: 'Website development and digital solutions', desc: 'Business websites and digital solutions to strengthen an organisation’s online presence.', href: '/services/website-development' },
+  { num: '11', title: 'Cybersecurity and data protection', desc: 'Antivirus assistance, security guidance, backup support and infrastructure security advice.', href: '/services/virus-removal' },
+  { num: '12', title: 'Power and electrical infrastructure', desc: 'UPS, inverter, power backup and associated electrical infrastructure support.', href: '/services/inverter-installation' },
+];
+
+const DIVISIONS = [
+  { tag: 'B2B | Business to Business', desc: 'Corporate IT maintenance, bulk hardware supply, managed IT support, networking and enterprise infrastructure solutions.' },
+  { tag: 'B2C | Business to Consumer', desc: 'Laptop and desktop sales, computer repair, upgrades and individual technology requirements.' },
+  { tag: 'B2G | Business to Government', desc: 'IT hardware supply, infrastructure and technology services for public sector requirements, subject to applicable procurement and eligibility conditions.' },
+];
+
+const COVERAGE = [
+  { type: 'Individual Services (B2C)', area: 'Pune & Pimpri-Chinchwad' },
+  { type: 'Business Services (B2B)', area: 'PAN India' },
+  { type: 'Government Services (B2G)', area: 'PAN India' },
+  { type: 'Product Sales', area: 'All Over India' },
+];
+
+const WHY_CHOOSE = [
+  'Multiple technology solutions under one roof.',
+  'PAN-India business service capabilities and corporate IT support.',
+  'New and preowned & tested IT hardware options.',
+  'Customised solutions based on business requirements.',
+  'Remote and on-site technical assistance, subject to service coverage.',
+  'Transparent communication, quotations and technology consultation.',
+];
+
 const VALUES = [
-  { t: 'Customer first', d: 'We recommend what solves your problem, even when that is the cheaper option.' },
-  { t: 'Transparency', d: 'Diagnosis before repair, itemised quotes, and no work without your approval.' },
-  { t: 'Reliability', d: 'Tested components, tidy installations and records of what was done.' },
-  { t: 'Integrity', d: 'Your devices and data are handled with care and kept private.' },
+  { t: 'Integrity', d: 'Honesty, transparency and professionalism.' },
+  { t: 'Customer commitment', d: 'Understand requirements and recommend suitable solutions.' },
+  { t: 'Innovation', d: 'Explore better technologies and service methods.' },
+  { t: 'Accountability', d: 'Take responsibility for commitments and service delivery.' },
+  { t: 'Quality', d: 'Focus on reliable products and technical solutions.' },
+  { t: 'Continuous improvement', d: 'Strengthen skills, processes and customer experience.' },
 ];
 
 const CERTIFICATES = [
@@ -124,44 +198,39 @@ const CERTIFICATES = [
 ---
 
 <Base
-  title="About Virnobyte | IT Solutions & Computer Services in Pune"
-  description={`Virnobyte is a hardware, networking and IT services company in Chikhali, Pimpri-Chinchwad, serving homes and businesses across Pune since ${s.business.foundedYear}.`}
+  title="About Virnobyte Private Limited - IT Solutions Company"
+  description="Discover Virnobyte Private Limited, a Pune-based IT solutions company offering PAN-India corporate IT AMC, enterprise hardware supply, networking and IT infrastructure services."
   canonical="/about"
   image="/og/pages/about.jpg"
   jsonLd={[localBusiness(Astro.site!, s), breadcrumbs(Astro.site!, crumbs)]}
 >
   <PageHero
     crumbs={crumbs}
-    eyebrow={`Since ${s.business.foundedYear} · ${c.locality}, ${c.city}`}
-    title="About Virnobyte"
-    lede={`A Pune hardware, networking and IT services company that repairs, installs and supports technology for homes and businesses — from a workshop in ${c.locality}.`}
+    eyebrow="Connecting Technology. Empowering Businesses."
+    title="About Virnobyte Private Limited"
+    lede="Virnobyte Private Limited is an Indian IT services and technology solutions company headquartered in Pune, Maharashtra. Our business journey began in 2019, and Virnobyte Private Limited was incorporated on 28 April 2026."
     image="virnobyte-custom-it-solutions-server"
     imageAlt="Server rack with organised network cabling"
   />
 
+  <!-- ── 01 / Company Overview ─────────────────────────────────── -->
   <section class="section">
     <div class="wrap about">
       <div class="prose" data-reveal>
-        <h2>Who we are</h2>
+        <span class="vb-kicker">01 / Company Overview</span>
+        <h2>Connecting Technology. Empowering Businesses.</h2>
         <p>
-          {c.legalName} is based at Sadichha Complex near Mahadev Temple Road, Jadhav Wadi, in {c.locality}. We provide computer and laptop repair,
-          networking, CCTV installation, printer services, software support, annual maintenance contracts and on-site technical help for
-          customers in {c.city} and across Pune.
+          Virnobyte Private Limited is an Indian IT services and technology solutions company headquartered in Pune, Maharashtra.
+          Our business journey began in 2019, and Virnobyte Private Limited was incorporated on 28 April 2026.
         </p>
         <p>
-          Alongside services, we supply new and refurbished laptops and desktops, printers, CCTV systems, networking equipment, RAM, SSDs,
-          UPS units and other hardware — so customers can get advice, equipment and installation from one place.
+          We provide IT infrastructure solutions, annual maintenance contracts, enterprise hardware supply, computer sales,
+          technical support, networking, security solutions and technology consulting. Our objective is to help businesses,
+          institutions, government organisations and individuals build reliable, secure and efficient technology environments.
         </p>
-        <h2>Experience</h2>
         <p>
-          {years > 0 ? `With more than ${years} years of hands-on work, ` : ''}our technicians have seen most of the ways computers,
-          networks and CCTV systems fail. That experience is what lets us diagnose accurately, quote honestly and fix things properly the first time.
-        </p>
-        <h2>How we work</h2>
-        <p>
-          Every job starts with a diagnosis. We explain what we found, give you an itemised quote, and begin only after you approve it.
-          We use tested components, keep a record of the work, and stay reachable afterwards. That approach is why many customers
-          move from one-off repairs to our <a href="/membership">membership card</a> or an <a href="/services/amc-services">IT AMC</a>.
+          From individual computer requirements to enterprise IT infrastructure projects, we aim to provide practical,
+          cost-effective and dependable technology solutions under one roof.
         </p>
         <p class="cert-jump-note">
           <a href="#certificates" class="cert-jump-btn">
@@ -169,30 +238,136 @@ const CERTIFICATES = [
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               <polyline points="9 12 11 14 15 10"></polyline>
             </svg>
-            <span>View our 6 Government Registrations & Certifications ↓</span>
+            <span>View our 6 Government Registrations &amp; Certifications ↓</span>
           </a>
         </p>
       </div>
       <div class="side" data-reveal>
-        <div class="card mv">
-          <h2>Our mission</h2>
-          <p>To deliver reliable, transparent and customer-focused technology solutions through quality service, trusted support and continuous improvement for homes and businesses.</p>
-        </div>
-        <div class="card mv">
-          <h2>Our vision</h2>
-          <p>{COMPANY_VISION}</p>
-          <a class="mv-link" href="#leadership">Meet our leadership &amp; vision ↓</a>
+        <div class="card vb-overview-card">
+          <h2>Company overview</h2>
+          <dl class="vb-overview-list">
+            {OVERVIEW.map((row) => (
+              <div class="vb-overview-row">
+                <dt>{row.k}</dt>
+                <dd>{row.v}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section section--white">
+  <!-- ── 02 / Our Journey + Vision & Mission ───────────────────── -->
+  <section class="section vb-purple-band" id="journey">
     <div class="wrap">
       <div class="section-head" data-reveal>
-        <span class="eyebrow">What guides the work</span>
-        <h2>Customer-first, and transparent about it</h2>
+        <span class="vb-kicker">02 / Our Journey</span>
+        <h2>Three identities. One vision. A continuous journey of growth.</h2>
+        <p class="lede">Our journey reflects dedication, continuous learning and a commitment to delivering reliable technology solutions.</p>
       </div>
+      <ol class="vb-timeline">
+        {JOURNEY.map((step, idx) => (
+          <li class="vb-milestone" data-reveal style={`--stagger:${idx}`}>
+            <h3>{step.year}</h3>
+            <p>{step.text}</p>
+          </li>
+        ))}
+      </ol>
+      <div class="vb-vm-grid" data-reveal>
+        <div class="card mv vb-card-soft">
+          <h2>Our vision</h2>
+          <p>{COMPANY_VISION}</p>
+          <a class="mv-link" href="#leadership">Meet our founding directors ↓</a>
+        </div>
+        <div class="card mv vb-card-soft">
+          <h2>Our mission</h2>
+          <ul class="vb-bullet-list">
+            {MISSION_POINTS.map((pt) => <li>{pt}</li>)}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 03 / What We Do — Core Services ───────────────────────── -->
+  <section class="section section--white" id="core-services">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="vb-kicker">03 / What We Do</span>
+        <h2>Our core services</h2>
+        <p class="lede">Technology solutions for personal, commercial, institutional and industrial requirements.</p>
+      </div>
+      <div class="vb-services-grid">
+        {CORE_SERVICES.map((item) => (
+          <a href={item.href} class="vb-svc-card" data-reveal>
+            <span class="vb-svc-num">{item.num}</span>
+            <h3>{item.title}</h3>
+            <p>{item.desc}</p>
+            <span class="vb-svc-link">Explore service →</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 04 / Markets & Coverage — Who We Serve ────────────────── -->
+  <section class="section vb-purple-band" id="who-we-serve">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="vb-kicker">04 / Markets &amp; Coverage</span>
+        <h2>Who we serve</h2>
+        <p class="lede">Solutions tailored to the requirements of different customers and organisations.</p>
+      </div>
+      <div class="vb-div-grid">
+        {DIVISIONS.map((d) => (
+          <div class="vb-div-card" data-reveal>
+            <h3>{d.tag}</h3>
+            <p>{d.desc}</p>
+          </div>
+        ))}
+      </div>
+      <div class="vb-markets-split" data-reveal>
+        <div class="card vb-card-white">
+          <h3>Industries we serve</h3>
+          <p class="muted" style="margin:0;line-height:1.65">
+            Manufacturing and engineering, automobile and automotive components, IT companies, corporate offices, MSMEs,
+            healthcare, education, warehousing and logistics, retail, commercial businesses, government organisations and startups.
+          </p>
+        </div>
+        <div class="card vb-card-white">
+          <h3>Our service coverage</h3>
+          <table class="vb-cov-table">
+            <thead>
+              <tr><th>Customer Type</th><th>Service Coverage</th></tr>
+            </thead>
+            <tbody>
+              {COVERAGE.map((row) => (
+                <tr><td>{row.type}</td><td><strong>{row.area}</strong></td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="small muted" style="margin:10px 0 0">Business and government projects are assessed according to scope, location and agreed service arrangements.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 05 / People & Principles ──────────────────────────────── -->
+  <section class="section section--white" id="commitment">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="vb-kicker">05 / People &amp; Principles</span>
+        <h2>Our commitment</h2>
+        <p class="lede">Building sustainable relationships through dependable technology solutions.</p>
+      </div>
+      <div class="vb-why-box" data-reveal>
+        <h3>Why choose Virnobyte?</h3>
+        <ul class="vb-why-grid">
+          {WHY_CHOOSE.map((w) => <li>{w}</li>)}
+        </ul>
+      </div>
+      <h3 style="margin:28px 0 14px;font-size:1.25rem">Our core values</h3>
       <ul class="values">
         {
           VALUES.map((v) => (
@@ -206,35 +381,27 @@ const CERTIFICATES = [
     </div>
   </section>
 
-  <!-- ── Leadership & Vision (merged) ─────────────────────────── -->
+  <!-- ── Leadership & Vision (Board of Directors & Executive Management, No Photos) ── -->
   <section class="section lead-section" aria-labelledby="leadership-h" id="leadership">
     <div class="wrap">
       <div class="section-head" data-reveal>
-        <span class="eyebrow">Leadership &amp; Vision</span>
-        <h2 id="leadership-h">The people and vision behind {co.legalName}</h2>
-        <p class="lede">Founded by Saurabh Virnodkar, Virnobyte is led by a four-member team covering technology, finance and governance, client relationships, and people.</p>
+        <span class="vb-kicker">Our Leadership</span>
+        <h2 id="leadership-h">Board of Directors &amp; Executive Management</h2>
+        <p class="lede">Virnobyte Private Limited is led by its Board of Directors and Executive Management team, with a shared commitment to building a reliable, customer-focused technology organisation.</p>
       </div>
+
+      <h3 class="lead-group-title" data-reveal>Board of Directors</h3>
       <ul class="leaders">
         {
-          LEADERS.map((l, idx) => (
+          BOARD_OF_DIRECTORS.map((l, idx) => (
             <li class="leader" id={`vision-${l.slug}`} data-reveal style={`--stagger:${idx}`}>
-              <div class="leader-photo">
-                <Picture
-                  src={l.photo}
-                  alt={`${l.name}, ${l.role}, ${co.legalName}`}
-                  formats={['avif', 'webp']}
-                  widths={[320, 480, 640].filter((w) => w <= l.photo.width)}
-                  sizes="(min-width: 1100px) 280px, (min-width: 640px) 45vw, 90vw"
-                  loading="lazy"
-                  style={`object-position:${l.focus}`}
-                />
-                <div class="leader-overlay" aria-hidden="true" />
-                {l.founder && <span class="leader-badge">Founder</span>}
-              </div>
               <div class="leader-body">
-                <div class="leader-meta">
-                  <h3>{l.name}</h3>
-                  <p class="leader-role">{l.role}</p>
+                <div class="leader-head-row">
+                  <span class="leader-monogram" aria-hidden="true">{l.initials}</span>
+                  <div class="leader-meta">
+                    <h3>{l.name}</h3>
+                    <p class="leader-role">{l.role}</p>
+                  </div>
                 </div>
                 <blockquote class="leader-vision">
                   <p class="leader-quote">“{l.vision[0]}”</p>
@@ -260,6 +427,76 @@ const CERTIFICATES = [
           ))
         }
       </ul>
+
+      <h3 class="lead-group-title" style="margin-top:34px" data-reveal>Executive Management</h3>
+      <ul class="leaders leaders--exec">
+        {
+          EXECUTIVE_MANAGEMENT.map((l, idx) => (
+            <li class="leader" id={`vision-${l.slug}`} data-reveal style={`--stagger:${idx}`}>
+              <div class="leader-body">
+                <div class="leader-head-row">
+                  <span class="leader-monogram" aria-hidden="true">{l.initials}</span>
+                  <div class="leader-meta">
+                    <h3>{l.name}</h3>
+                    <p class="leader-role">{l.role}</p>
+                  </div>
+                </div>
+                <blockquote class="leader-vision">
+                  <p class="leader-quote">“{l.vision[0]}”</p>
+                  {l.vision.length > 1 && (
+                    <div class="leader-more" data-vision-panel>
+                      <div class="leader-more-inner">
+                        {l.vision.slice(1).map((para) => <p>{para}</p>)}
+                        <footer class="leader-sign">— {l.name}, {l.role}, {co.legalName}</footer>
+                      </div>
+                    </div>
+                  )}
+                </blockquote>
+                {l.vision.length > 1 && (
+                  <button type="button" class="leader-toggle" data-vision-toggle aria-expanded="false">
+                    <span>Read full vision</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- ── 06 / Partner with Virnobyte ───────────────────────────── -->
+  <section class="section vb-purple-band" id="partner">
+    <div class="wrap">
+      <div class="section-head" data-reveal>
+        <span class="vb-kicker">06 / Partner With Virnobyte</span>
+        <h2>Partner with Virnobyte</h2>
+        <p class="lede">
+          Whether you are establishing a new office, upgrading existing IT infrastructure, searching for a reliable AMC service provider
+          or planning bulk hardware procurement, Virnobyte is ready to understand your requirements and assist you.
+        </p>
+      </div>
+      <div class="vb-partner-grid" data-reveal>
+        <div class="vb-partner-card">
+          <h3>Request a corporate quotation</h3>
+          <p class="vb-partner-num">+91 86698 83332</p>
+          <div class="vb-partner-actions">
+            <a class="btn" href="tel:+918669883332">Call</a>
+            <a class="btn btn--ghost" href="https://wa.me/918669883332" target="_blank" rel="noopener">WhatsApp</a>
+          </div>
+        </div>
+        <div class="vb-partner-card">
+          <h3>Contact our sales team</h3>
+          <p class="vb-partner-num">+91 96046 51954</p>
+          <div class="vb-partner-actions">
+            <a class="btn" href="tel:+919604651954">Call</a>
+            <a class="btn btn--ghost" href="https://wa.me/919604651954" target="_blank" rel="noopener">WhatsApp</a>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -583,60 +820,279 @@ const CERTIFICATES = [
     border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
     box-shadow: 0 24px 48px -24px rgb(10 95 194 / 0.28);
   }
-  .leader-photo {
-    position: relative;
-    display: block;
-    aspect-ratio: 4 / 4.4;
-    overflow: hidden;
-    background: linear-gradient(160deg, #eef2f7, #dfe6ee);
+  .lead-group-title {
+    margin: 0 0 16px;
+    font-size: 1.25rem;
+    color: #172033;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e2daf7;
   }
-  .leader-photo :global(picture) {
-    display: block;
-    width: 100%;
-    height: 100%;
+  .leaders--exec {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   }
-  .leader-photo :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
+  .leader-head-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
-  .leader:hover .leader-photo :global(img) {
-    transform: scale(1.055);
+  .leader-monogram {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.95rem;
+    background: #F3F0FC;
+    color: #7867B6;
+    border: 1px solid #ddd6fe;
   }
-  .leader-overlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgb(11 23 36 / 0) 52%, rgb(11 23 36 / 0.58) 100%);
-    pointer-events: none;
-    transition: opacity 0.4s ease;
+  .vb-kicker {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7867B6;
+    margin-bottom: 6px;
   }
-  .leader-badge {
-    position: absolute;
-    left: 12px;
-    top: 12px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #fff;
-    background: rgb(10 95 194 / 0.92);
-    backdrop-filter: blur(6px);
-    box-shadow: 0 4px 12px rgb(10 95 194 / 0.35);
+  .vb-purple-band {
+    background: #F3F0FC;
+    color: #172033;
   }
-  .leader-area {
-    position: absolute;
-    left: 12px;
-    bottom: 12px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 0.92);
-    backdrop-filter: blur(6px);
-    color: var(--ink);
+  .vb-overview-card {
+    background: #F3F0FC;
+    border: 1px solid #e2daf7;
+    border-radius: 16px;
+    padding: 22px 24px;
+  }
+  .vb-overview-card h2 {
+    margin: 0 0 14px;
+    color: #172033;
+  }
+  .vb-overview-list {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .vb-overview-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e2daf7;
+    font-size: 0.9rem;
+  }
+  .vb-overview-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .vb-overview-row dt {
+    color: #475569;
     font-weight: 600;
-    font-size: 0.72rem;
-    letter-spacing: 0.02em;
+  }
+  .vb-overview-row dd {
+    margin: 0;
+    color: #172033;
+    font-weight: 700;
+    text-align: right;
+  }
+  .vb-timeline {
+    list-style: none;
+    margin: 0 0 28px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+  }
+  .vb-milestone {
+    background: #ffffff;
+    border: 1px solid #e2daf7;
+    border-left: 4px solid #7867B6;
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .vb-milestone h3 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    color: #172033;
+  }
+  .vb-milestone p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: #334155;
+  }
+  .vb-vm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
+  }
+  .vb-card-soft {
+    background: #ffffff;
+    border: 1px solid #e2daf7;
+  }
+  .vb-bullet-list {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 6px;
+    color: #334155;
+    font-size: 0.94rem;
+  }
+  .vb-services-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+  }
+  .vb-svc-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    text-decoration: none;
+    color: #172033;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .vb-svc-card:hover {
+    transform: translateY(-3px);
+    border-color: #7867B6;
+    box-shadow: 0 12px 24px rgba(120, 103, 182, 0.14);
+  }
+  .vb-svc-num {
+    display: inline-block;
+    width: fit-content;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #F3F0FC;
+    color: #7867B6;
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+  .vb-svc-card h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: #172033;
+  }
+  .vb-svc-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #475569;
+    line-height: 1.5;
+  }
+  .vb-svc-link {
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #7867B6;
+  }
+  .vb-div-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .vb-div-card {
+    background: #ffffff;
+    border: 1px solid #e2daf7;
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .vb-div-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    color: #7867B6;
+  }
+  .vb-div-card p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: #334155;
+    line-height: 1.55;
+  }
+  .vb-markets-split {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
+  }
+  .vb-card-white {
+    background: #ffffff;
+    border: 1px solid #e2daf7;
+    border-radius: 14px;
+    padding: 22px;
+  }
+  .vb-card-white h3 {
+    margin: 0 0 12px;
+    color: #172033;
+  }
+  .vb-cov-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  .vb-cov-table th {
+    text-align: left;
+    padding: 8px 10px;
+    background: #7867B6;
+    color: #ffffff;
+  }
+  .vb-cov-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #e2daf7;
+    color: #172033;
+  }
+  .vb-why-box {
+    background: #F3F0FC;
+    border: 1px solid #e2daf7;
+    border-radius: 14px;
+    padding: 22px 24px;
+  }
+  .vb-why-box h3 {
+    margin: 0 0 12px;
+    color: #172033;
+  }
+  .vb-why-grid {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 8px 20px;
+    color: #172033;
+    font-size: 0.94rem;
+  }
+  .vb-partner-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 20px;
+  }
+  .vb-partner-card {
+    background: #ffffff;
+    border: 1px solid #e2daf7;
+    border-radius: 16px;
+    padding: 24px;
+    display: grid;
+    gap: 10px;
+  }
+  .vb-partner-card h3 {
+    margin: 0;
+    color: #172033;
+  }
+  .vb-partner-num {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #7867B6;
+  }
+  .vb-partner-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 4px;
   }
   .leader-body {
     display: grid;
