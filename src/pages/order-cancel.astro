@@ -4,7 +4,7 @@ import Icon from '@/components/Icon.astro';
 import OtpEntry from '@/components/OtpEntry.astro';
 import { get } from '@/lib/db';
 import { inr, formatDate, num } from '@/lib/format';
-import { rateLimit, type OtpChannel } from '@/lib/auth';
+import { isAdminRole, rateLimit, type OtpChannel } from '@/lib/auth';
 import { isOrderCancellable, orderItems } from '@/lib/commerce/orders';
 import { OTP_MINUTES, maskEmail, sendCancelOtp, verifyCancelOtp } from '@/lib/commerce/otp';
 import { coinRules } from '@/lib/commerce/coins';
@@ -18,7 +18,7 @@ if (!user) return Astro.redirect(`/account/login?next=${encodeURIComponent(Astro
 const load = () =>
   get<any>('SELECT o.*, u.email AS account_email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.order_id = ?', ref);
 const order = load();
-if (!order || (order.user_id !== user.id && user.role !== 'admin')) return Astro.redirect('/account', 302);
+if (!order || (order.user_id !== user.id && !isAdminRole(user.role))) return Astro.redirect('/account', 302);
 
 const REASONS = [
   'Ordered by mistake',
@@ -92,7 +92,7 @@ const c = contactInfo();
 const paidOnline = order.payment_status === 'PAID' && order.payment_method !== 'cod';
 const helpUrl = c.whatsappUrl(`Hi, I need help with order ${order.order_id}.`);
 const refundHelpUrl = c.whatsappUrl(`Hi, I cancelled order ${order.order_id} (paid online, ${inr(order.total_amount)}). Please help me with the refund.`);
-const backHref = user.role === 'admin' ? '/admin' : '/account#orders';
+const backHref = isAdminRole(user.role) ? '/admin' : '/account#orders';
 ---
 
 <Base title={`Cancel order ${order.order_id} | Virnobyte`} description="Cancel your Virnobyte order." canonical="/order-cancel" noindex>

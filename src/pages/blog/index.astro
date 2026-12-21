@@ -8,7 +8,7 @@ import { formatDate, readingMinutes } from '@/lib/format';
 import { getSettings } from '@/lib/settings';
 
 const s = getSettings();
-const isAdmin = Astro.locals.user?.role === 'admin';
+const isAdmin = Astro.locals.user?.role === 'admin' || Astro.locals.user?.role === 'superadmin';
 const list = posts();
 const crumbs = [
   { name: 'Home', href: '/' },

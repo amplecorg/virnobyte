@@ -4,6 +4,9 @@ import Icon from '@/components/Icon.astro';
 import { all, get } from '@/lib/db';
 import FilterBar from '@/components/admin/FilterBar.astro';
 import { formatDate, num, groupCardNumber } from '@/lib/format';
+import { isSuperAdmin } from '@/lib/auth';
+
+const viewerIsSuperAdmin = isSuperAdmin(Astro.locals.user?.role);
 
 const sp = Astro.url.searchParams;
 const q = sp.get('q')?.trim() ?? '';
@@ -25,6 +28,9 @@ const ORDERS_COUNT = '(SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id)';
 const ORDERS_TOTAL = "COALESCE((SELECT SUM(total_amount) FROM orders o WHERE o.user_id = u.id AND o.order_status != 'CANCELLED'), 0)";
 const params: any[] = [];
 const where: string[] = ['1 = 1'];
+if (!viewerIsSuperAdmin) {
+  where.push("u.role != 'superadmin'");
+}
 if (role === 'customer' || role === 'admin') {
   where.push('u.role = ?');
   params.push(role);
@@ -84,7 +90,9 @@ const rows = all<any>(
 );
 const summary = get<{ n: number; coins: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM(${COINS}), 0) AS coins ${FROM}`, ...params) ?? { n: rows.length, coins: 0 };
 const totals = get<{ total: number; customers: number; admins: number }>(
-  "SELECT COUNT(*) AS total, SUM(CASE WHEN role = 'customer' THEN 1 ELSE 0 END) AS customers, SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins FROM users",
+  viewerIsSuperAdmin
+    ? "SELECT COUNT(*) AS total, SUM(CASE WHEN role = 'customer' THEN 1 ELSE 0 END) AS customers, SUM(CASE WHEN role IN ('admin','superadmin') THEN 1 ELSE 0 END) AS admins FROM users"
+    : "SELECT COUNT(*) AS total, SUM(CASE WHEN role = 'customer' THEN 1 ELSE 0 END) AS customers, SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins FROM users WHERE role != 'superadmin'",
 ) ?? { total: 0, customers: 0, admins: 0 };
 
 const planOptions = all<{ id: number; name: string }>('SELECT id, name FROM plans ORDER BY sort, id').map((p) => ({ value: String(p.id), label: p.name }));

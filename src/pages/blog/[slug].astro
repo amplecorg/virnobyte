@@ -9,7 +9,7 @@ import { getSettings } from '@/lib/settings';
 import { article, breadcrumbs } from '@/lib/schema';
 import { formatDate, markdown, readingMinutes } from '@/lib/format';
 
-const isAdmin = Astro.locals.user?.role === 'admin';
+const isAdmin = Astro.locals.user?.role === 'admin' || Astro.locals.user?.role === 'superadmin';
 const p = post(Astro.params.slug!, isAdmin);
 if (!p) return Astro.rewrite('/404');
 

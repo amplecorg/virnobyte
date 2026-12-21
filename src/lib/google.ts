@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { get, run } from './db';
 import { hashPassword } from './password';
 import { getSettings } from './settings';
-import type { User } from './auth';
+import { isAdminRole, type User } from './auth';
 
 /**
  * "Continue with Google" (OAuth 2.0 authorization-code flow, server side).
@@ -72,7 +72,7 @@ export function userForGoogle(p: GoogleProfile): User {
     if (!p.email_verified) throw new Error('Your Google email is not verified. Please sign in with email and password.');
     user = get<User>(`SELECT ${cols} FROM users WHERE lower(email) = ?`, p.email);
     if (user) {
-      if (user.role === 'admin') throw new Error('Admin accounts sign in with email and password.');
+      if (isAdminRole(user.role)) throw new Error('Admin accounts sign in with email and password.');
       run('UPDATE users SET google_sub = ? WHERE id = ?', p.sub, user.id);
     } else {
       // A random password nobody knows; the customer can set one later with "Forgot password".

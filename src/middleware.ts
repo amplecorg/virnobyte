@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { userFromCookies } from './lib/auth';
+import { isAdminRole, userFromCookies } from './lib/auth';
 import { generatePageMarkdown } from './lib/agent-markdown';
 import { startInventoryJobs } from './lib/inventory/jobs';
 
@@ -119,9 +119,9 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   ctx.locals.user = user;
 
   if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
-    if (!user || user.role !== 'admin') return ctx.redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
+    if (!user || !isAdminRole(user.role)) return ctx.redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
   }
-  if (pathname.startsWith('/api/admin') && (!user || user.role !== 'admin')) {
+  if (pathname.startsWith('/api/admin') && (!user || !isAdminRole(user.role))) {
     return new Response('Forbidden', { status: 403 });
   }
   if (

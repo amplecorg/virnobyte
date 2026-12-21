@@ -1,11 +1,11 @@
 import { t as sequence, ut as defineMiddleware } from "./chunks/sequence_BTIhAKFo.mjs";
-import { n as all, r as db } from "./chunks/db_DzN22rq5.mjs";
-import { g as userFromCookies } from "./chunks/auth_BdXWJmWo.mjs";
-import { t as generatePageMarkdown } from "./chunks/agent-markdown_DEyfhDqz.mjs";
-import { S as syncProducts, l as expireHolds, m as reconcileOrderStock } from "./chunks/stock_OKH0LyET.mjs";
-import { t as registerInventoryNotifications } from "./chunks/notify_Dq_Nv2po.mjs";
-import { t as reconcileOrder } from "./chunks/checkout_BTBfhINx.mjs";
-import { a as refundOrderCoins } from "./chunks/coins_BVisLC3L.mjs";
+import { n as all, r as db } from "./chunks/db_CUnyD8sy.mjs";
+import { o as isAdminRole, v as userFromCookies } from "./chunks/auth_DY2v847u.mjs";
+import { t as generatePageMarkdown } from "./chunks/agent-markdown_DQwiP62k.mjs";
+import { S as syncProducts, l as expireHolds, m as reconcileOrderStock } from "./chunks/stock_uxuoNmnF.mjs";
+import { t as registerInventoryNotifications } from "./chunks/notify_Ch6aowTj.mjs";
+import { t as reconcileOrder } from "./chunks/checkout_oG6x7pGE.mjs";
+import { a as refundOrderCoins } from "./chunks/coins_BPLi_n_U.mjs";
 //#region src/lib/commerce/housekeeping.ts
 var ABANDON_HOURS = 24;
 /**
@@ -153,9 +153,9 @@ var onRequest$1 = defineMiddleware(async (ctx, next) => {
 	}
 	ctx.locals.user = user;
 	if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
-		if (!user || user.role !== "admin") return ctx.redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
+		if (!user || !isAdminRole(user.role)) return ctx.redirect(`/admin/login?next=${encodeURIComponent(pathname)}`);
 	}
-	if (pathname.startsWith("/api/admin") && (!user || user.role !== "admin")) return new Response("Forbidden", { status: 403 });
+	if (pathname.startsWith("/api/admin") && (!user || !isAdminRole(user.role))) return new Response("Forbidden", { status: 403 });
 	if (pathname === "/account" || pathname.startsWith("/account/") && !/^\/account\/(login|register|forgot-password|reset-password|google|google\/callback)$/.test(pathname)) {
 		if (!user) return ctx.redirect(`/account/login?next=${encodeURIComponent(pathname + url.search)}`);
 	}

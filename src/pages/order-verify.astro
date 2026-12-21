@@ -18,7 +18,7 @@ const order = get<any>(
   'SELECT o.*, u.email AS account_email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.order_id = ?',
   ref,
 );
-if (!order || (order.user_id !== user.id && user.role !== 'admin')) return Astro.redirect('/account', 302);
+if (!order || (order.user_id !== user.id && user.role !== 'admin' && user.role !== 'superadmin')) return Astro.redirect('/account', 302);
 const successUrl = `/order-success?order_id=${encodeURIComponent(ref)}`;
 if (order.order_status !== 'AWAITING_OTP') return Astro.redirect(successUrl, 302);
 

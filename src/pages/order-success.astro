@@ -20,7 +20,7 @@ if (!order) {
 }
 
 const user = Astro.locals.user;
-if (order.user_id && (!user || (user.id !== order.user_id && user.role !== 'admin'))) {
+if (order.user_id && (!user || (user.id !== order.user_id && user.role !== 'admin' && user.role !== 'superadmin'))) {
   return Astro.redirect(`/account/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`, 302);
 }
 

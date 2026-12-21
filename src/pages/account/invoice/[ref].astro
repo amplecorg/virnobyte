@@ -9,7 +9,7 @@ const ref = Astro.params.ref ?? '';
 const user = Astro.locals.user;
 let order = getOrder(ref);
 if (!order) return new Response('Invoice not found', { status: 404 });
-if (!user || (user.role !== 'admin' && user.id !== order.user_id)) {
+if (!user || (user.role !== 'admin' && user.role !== 'superadmin' && user.id !== order.user_id)) {
   return Astro.redirect(`/account/login?next=${encodeURIComponent(Astro.url.pathname)}`, 302);
 }
 

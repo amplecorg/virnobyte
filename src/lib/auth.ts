@@ -13,9 +13,12 @@ export interface User {
   email: string;
   name: string;
   phone: string;
-  role: 'admin' | 'customer';
+  role: 'superadmin' | 'admin' | 'customer';
   created_at: string;
 }
+
+export const isAdminRole = (role?: string | null): boolean => role === 'admin' || role === 'superadmin';
+export const isSuperAdmin = (role?: string | null): boolean => role === 'superadmin';
 
 export function createSession(cookies: AstroCookies, userId: number, secure: boolean) {
   const token = randomBytes(32).toString('base64url');

@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('admin','customer')),
+  role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('superadmin','admin','customer')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -684,6 +684,42 @@ export function db(): any {
       const userCols = new Set((d.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
       if (!userCols.has('google_sub')) d.exec('ALTER TABLE users ADD COLUMN google_sub TEXT');
       d.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL');
+      const usersTable = d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string } | undefined;
+      if (usersTable && !usersTable.sql.includes("'superadmin'")) {
+        d.exec('PRAGMA foreign_keys = OFF');
+        d.exec('PRAGMA legacy_alter_table = ON');
+        d.exec('BEGIN IMMEDIATE');
+        try {
+          d.exec('ALTER TABLE users RENAME TO users_old');
+          d.exec(`CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            name TEXT NOT NULL,
+            phone TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('superadmin','admin','customer')),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            google_sub TEXT
+          )`);
+          d.exec('INSERT INTO users (id, email, name, phone, password_hash, role, created_at, google_sub) SELECT id, email, name, phone, password_hash, role, created_at, google_sub FROM users_old');
+          d.exec('DROP TABLE users_old');
+          d.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL');
+          d.exec('COMMIT');
+        } catch (migUsersErr) {
+          d.exec('ROLLBACK');
+          throw migUsersErr;
+        } finally {
+          d.exec('PRAGMA legacy_alter_table = OFF');
+          d.exec('PRAGMA foreign_keys = ON');
+        }
+      }
+      const brokenFk = d.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND sql LIKE '%users_old%'").get() as { n: number };
+      if (brokenFk.n > 0) {
+        d.exec('PRAGMA writable_schema = ON');
+        d.prepare("UPDATE sqlite_master SET sql = replace(sql, '\"users_old\"', 'users') WHERE type = 'table' AND sql LIKE '%\"users_old\"%'").run();
+        d.prepare("UPDATE sqlite_master SET sql = replace(sql, 'users_old', 'users') WHERE type = 'table' AND sql LIKE '%users_old%'").run();
+        d.exec('PRAGMA writable_schema = OFF');
+      }
       const oc = new Set((d.prepare('PRAGMA table_info(orders)').all() as { name: string }[]).map((c) => c.name));
       const add: [string, string][] = [
         ['coins_used', 'INTEGER NOT NULL DEFAULT 0'],

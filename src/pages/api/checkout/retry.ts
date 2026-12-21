@@ -16,7 +16,7 @@ export const POST: APIRoute = async (ctx) => {
   // First ask the gateway: the earlier attempt may have succeeded after all.
   const order = await reconcileOrder(String(body.orderId || ''));
   if (!order) return json({ ok: false, error: 'Order not found.' }, 404);
-  if (order.user_id && user.id !== order.user_id && user.role !== 'admin') {
+  if (order.user_id && user.id !== order.user_id && user.role !== 'admin' && user.role !== 'superadmin') {
     return json({ ok: false, error: 'Access denied.' }, 403);
   }
   const redirectUrl = `/order-success?order_id=${encodeURIComponent(order.order_id)}`;

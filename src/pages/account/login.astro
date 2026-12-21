@@ -4,7 +4,7 @@ import Field from '@/components/Field.astro';
 import GoogleButton from '@/components/GoogleButton.astro';
 import OtpEntry from '@/components/OtpEntry.astro';
 import Icon from '@/components/Icon.astro';
-import { authenticate, createSession, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
+import { authenticate, createSession, isAdminRole, isSuperAdmin, maskEmail, rateLimit, sendAuthOtp, verifyAuthOtp, type OtpChannel } from '@/lib/auth';
 import { validateEmailSyntax } from '@/lib/validation';
 
 const next = Astro.url.searchParams.get('next');
@@ -41,7 +41,7 @@ if (Astro.request.method === 'POST') {
       } else {
         const isSecure = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
         createSession(Astro.cookies, check.payload.userId, isSecure);
-        return Astro.redirect(safeNext ?? (check.payload.role === 'admin' ? '/admin' : '/account'), 303);
+        return Astro.redirect(safeNext ?? (isAdminRole(check.payload.role) ? '/admin' : '/account'), 303);
       }
     }
   } else if (action === 'resend') {
@@ -68,6 +68,10 @@ if (Astro.request.method === 'POST') {
       const user = authenticate(email, password);
       if (!user) {
         error = 'That email and password do not match an account.';
+      } else if (isSuperAdmin(user.role)) {
+        const isSecure = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
+        createSession(Astro.cookies, user.id, isSecure);
+        return Astro.redirect(safeNext ?? '/admin', 303);
       } else {
         const res = await sendAuthOtp({
           purpose: 'login',

@@ -3,7 +3,7 @@ import { csvResponse } from '@/lib/inventory/export';
 import { PAYOUT_METHODS, vendorInvoices } from '@/lib/inventory/invoices';
 
 export const GET: APIRoute = ({ locals, url }) => {
-  if (!locals.user || locals.user.role !== 'admin') {
+  if (!locals.user || (locals.user.role !== 'admin' && locals.user.role !== 'superadmin')) {
     return new Response('Unauthorized', { status: 401 });
   }
 

@@ -3,6 +3,7 @@ import Base from '@/layouts/Base.astro';
 import MembershipCard from '@/components/MembershipCard.astro';
 import Icon from '@/components/Icon.astro';
 import { all, get } from '@/lib/db';
+import { isAdminRole } from '@/lib/auth';
 import { currentMembership, coinBalance, coinHistory } from '@/lib/data';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { formatDate, inr, num } from '@/lib/format';
@@ -15,7 +16,7 @@ import {
 } from '@/lib/commerce/order-status';
 
 const user = Astro.locals.user!;
-if (user.role === 'admin') return Astro.redirect('/admin');
+if (isAdminRole(user.role)) return Astro.redirect('/admin');
 const s = getSettings();
 const c = contactInfo(s);
 const rules = coinRules();

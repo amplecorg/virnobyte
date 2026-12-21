@@ -161,18 +161,28 @@ export function seedDatabase(d: DatabaseSync) {
 
 function ensureAdmin(d: DatabaseSync) {
   const admin = d.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
-  if (admin) return;
-  const email = env.ADMIN_EMAIL;
-  const password = env.ADMIN_PASSWORD;
-  if (!email || !password) {
-    console.warn('[virnobyte] No admin account exists. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env and restart.');
-    return;
+  if (!admin) {
+    const email = env.ADMIN_EMAIL;
+    const password = env.ADMIN_PASSWORD;
+    if (!email || !password) {
+      console.warn('[virnobyte] No admin account exists. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env and restart.');
+    } else {
+      d.prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, 'Administrator', ?, 'admin')").run(
+        email,
+        hashPassword(password),
+      );
+      console.log(`[virnobyte] Created admin account ${email}`);
+    }
   }
-  d.prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, 'Administrator', ?, 'admin')").run(
-    email,
-    hashPassword(password),
-  );
-  console.log(`[virnobyte] Created admin account ${email}`);
+
+  const superAdmin = d.prepare("SELECT id FROM users WHERE role = 'superadmin' LIMIT 1").get();
+  if (!superAdmin && env.SUPERADMIN_EMAIL && env.SUPERADMIN_PASSWORD) {
+    d.prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, 'Super Administrator', ?, 'superadmin')").run(
+      env.SUPERADMIN_EMAIL.trim(),
+      hashPassword(env.SUPERADMIN_PASSWORD),
+    );
+    console.log(`[virnobyte] Created superadmin account ${env.SUPERADMIN_EMAIL.trim()}`);
+  }
 }
 
 function seedPcBuilder(d: DatabaseSync) {

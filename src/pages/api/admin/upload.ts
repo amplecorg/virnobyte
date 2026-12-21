@@ -4,7 +4,7 @@ import { saveUpload, saveVideoUpload } from '@/lib/admin/forms';
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (!locals.user || locals.user.role !== 'admin') {
+  if (!locals.user || (locals.user.role !== 'admin' && locals.user.role !== 'superadmin')) {
     return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },

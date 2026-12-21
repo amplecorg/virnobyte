@@ -2,7 +2,7 @@
 import Icon from './Icon.astro';
 import { contactInfo, getSettings } from '@/lib/settings';
 import { services } from '@/lib/data';
-import { userFromCookies } from '@/lib/auth';
+import { isAdminRole, userFromCookies } from '@/lib/auth';
 
 const settings = getSettings();
 const c = contactInfo(settings);
@@ -99,9 +99,9 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
 
       <a
         class="icon-btn account-btn"
-        href={user ? (user.role === 'admin' ? '/admin' : '/account') : '/account/login'}
+        href={user ? (isAdminRole(user.role) ? '/admin' : '/account') : '/account/login'}
         aria-label={user ? 'Your account' : 'Sign in'}
-        title={user ? (user.role === 'admin' ? 'Admin Panel' : 'My Account') : 'Sign In'}
+        title={user ? (isAdminRole(user.role) ? 'Admin Panel' : 'My Account') : 'Sign In'}
       >
         <Icon name="user" size={20} />
       </a>
@@ -275,13 +275,13 @@ const groups = [...new Set(svc.map((s) => s.group_name))];
     </div>
 
     <div class="drawer-bottom">
-      <a class="drawer-user-card" href={user ? (user.role === 'admin' ? '/admin' : '/account') : '/account/login'}>
+      <a class="drawer-user-card" href={user ? (isAdminRole(user.role) ? '/admin' : '/account') : '/account/login'}>
         <div class="drawer-user-icon">
           <Icon name="user" size={20} />
         </div>
         <div class="drawer-user-info">
           <span class="drawer-user-name">{user ? user.name : 'Sign In / Portal'}</span>
-          <span class="drawer-user-desc">{user ? (user.role === 'admin' ? 'Open Admin Control' : 'Membership Account') : 'Access your coins and cards'}</span>
+          <span class="drawer-user-desc">{user ? (isAdminRole(user.role) ? 'Open Admin Control' : 'Membership Account') : 'Access your coins and cards'}</span>
         </div>
         <Icon name="arrow" size={16} />
       </a>
